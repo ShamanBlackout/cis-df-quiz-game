@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CMDB Quest — ServiceNow CIS-DF Mastery Arcade (283 Q&amp;A)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+
+  <!-- Top Navigation / HUD -->
+  <header class="topbar">
+    <div class="brand" id="homeLogo" role="button" tabindex="0" title="Return to Command Center">
+      <div class="brand-badge">CI</div>
+      <div class="brand-text">
+        <span class="brand-title">CMDB Quest</span>
+        <span class="brand-sub">ServiceNow CIS-DF · 283 Questions</span>
+      </div>
+    </div>
+
+    <div class="topbar-stats">
+      <div class="stat-pill rank-pill" title="Current CMDB Rank &amp; XP">
+        <span class="pill-icon">⚡</span>
+        <span id="hudRank">CMDB Intern</span>
+        <span class="pill-sep">·</span>
+        <span id="hudXp">0 XP</span>
+      </div>
+      <div class="stat-pill mastery-pill" title="Unique questions mastered out of 283">
+        <span class="pill-icon">🎯</span>
+        <span id="hudMastery">0 / 283</span>
+      </div>
+      <button class="icon-btn" id="btnExplorer" title="Search &amp; Browse All 283 Questions">
+        <span>🔍</span><span class="btn-label">Bank</span>
+      </button>
+      <button class="icon-btn" id="btnSettings" title="Game Settings">
+        <span>⚙️</span>
+      </button>
+      <button class="icon-btn" id="btnSound" title="Toggle Arcade Audio">
+        <span id="soundIcon">🔊</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <!-- ==================== HOME / LOBBY SCREEN ==================== -->
+    <section id="screenHome" class="screen active">
+      <div class="hero-card">
+        <div class="hero-copy">
+          <div class="eyebrow">SERVICENOW CIS-DATA FOUNDATIONS</div>
+          <h1>Master All 283 CMDB &amp; CSDM Challenges</h1>
+          <p class="hero-desc">
+            Battle through Configuration, Ingestion, Governance, Insight, and CSDM 5 scenarios—including
+            all <strong>17 interactive Drag &amp; Drop</strong> puzzles, <strong>72 multi-select</strong> drills,
+            and <strong>community vote intelligence</strong>.
+          </p>
+          <div class="hero-actions">
+            <button class="btn btn-primary btn-lg" id="btnQuickPlay">
+              <span>🚀 Quick Arcade (20 Qs)</span>
+            </button>
+            <button class="btn btn-secondary btn-lg" id="btnMarathon">
+              <span>🏆 Full 283 Marathon</span>
+            </button>
+            <button class="btn btn-outline btn-lg hidden" id="btnPracticeMissed">
+              <span>🩹 Retry Missed (<span id="missedCountBtn">0</span>)</span>
+            </button>
+          </div>
+        </div>
+        <div class="hero-progress-panel">
+          <div class="ring-wrap">
+            <svg viewBox="0 0 120 120" class="progress-ring">
+              <circle cx="60" cy="60" r="52" class="ring-track"></circle>
+              <circle cx="60" cy="60" r="52" class="ring-fill" id="homeRingFill"></circle>
+            </svg>
+            <div class="ring-center">
+              <div class="ring-pct" id="homeMasteryPct">0%</div>
+              <div class="ring-sub">Mastered</div>
+            </div>
+          </div>
+          <div class="best-scores-mini">
+            <div><span>Arcade Best</span><strong id="bestArcade">0</strong></div>
+            <div><span>Survival Best</span><strong id="bestSurvival">0</strong></div>
+            <div><span>Blitz Best</span><strong id="bestBlitz">0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode Selector -->
+      <div class="section-header">
+        <h2>Choose Your Game Mode</h2>
+        <span class="section-hint">Pick a mode, filter by topic below, or launch straight in</span>
+      </div>
+
+      <div class="modes-grid">
+        <article class="mode-card" data-mode="arcade">
+          <div class="mode-badge">CLASSIC</div>
+          <div class="mode-icon">⚡</div>
+          <h3>Arcade Quest</h3>
+          <p>Build streak multipliers up to <strong>5x Overdrive</strong>. Use 50/50, Poll Oracle, and Streak Shield power-ups.</p>
+          <div class="mode-controls">
+            <label>Length:
+              <select id="arcadeLength" class="mini-select">
+                <option value="10">10 Questions</option>
+                <option value="20" selected>20 Questions</option>
+                <option value="50">50 Questions</option>
+                <option value="283">All Matching</option>
+              </select>
+            </label>
+            <button class="btn btn-primary btn-sm start-mode-btn" data-mode="arcade">Play Arcade</button>
+          </div>
+        </article>
+
+        <article class="mode-card mode-survival" data-mode="survival">
+          <div class="mode-badge badge-danger">3 HEARTS</div>
+          <div class="mode-icon">❤️</div>
+          <h3>Boss Survival</h3>
+          <p>Endless gauntlet with <strong>3 lives</strong>. Correct streaks heal bonus shield; 3 misses and the CMDB crashes!</p>
+          <div class="mode-controls">
+            <span class="mode-meta">Endless · High Score Run</span>
+            <button class="btn btn-danger btn-sm start-mode-btn" data-mode="survival">Enter Gauntlet</button>
+          </div>
+        </article>
+
+        <article class="mode-card mode-blitz" data-mode="blitz">
+          <div class="mode-badge badge-warn">90s CLOCK</div>
+          <div class="mode-icon">⏱️</div>
+          <h3>90-Second Blitz</h3>
+          <p>Rapid-fire speed run! Right answers add <strong>+3s</strong> and speed bonuses; wrong answers drain <strong>-4s</strong>.</p>
+          <div class="mode-controls">
+            <span class="mode-meta">Fastest Finger Wins</span>
+            <button class="btn btn-warn btn-sm start-mode-btn" data-mode="blitz">Start Blitz</button>
+          </div>
+        </article>
+
+        <article class="mode-card mode-dragdrop" data-mode="dragdrop">
+          <div class="mode-badge badge-cyan">17 PUZZLES</div>
+          <div class="mode-icon">🧩</div>
+          <h3>Drag &amp; Drop Lab</h3>
+          <p>Play all <strong>17 CIS-DF matching puzzles</strong> (CSDM domains, CMDB Health KPIs, Lifecycle &amp; IRE properties).</p>
+          <div class="mode-controls">
+            <span class="mode-meta">Interactive Slot Matching</span>
+            <button class="btn btn-cyan btn-sm start-mode-btn" data-mode="dragdrop">Play Puzzles</button>
+          </div>
+        </article>
+
+        <article class="mode-card mode-study" data-mode="study">
+          <div class="mode-badge badge-green">ZEN MODE</div>
+          <div class="mode-icon">📚</div>
+          <h3>Study &amp; Review</h3>
+          <p>No timer, no hearts lost. Step through in order or shuffled with instant vote breakdowns &amp; bookmarking.</p>
+          <div class="mode-controls">
+            <label class="inline-check">
+              <input type="checkbox" id="studyOrdered" checked /> Sequential order
+            </label>
+            <button class="btn btn-secondary btn-sm start-mode-btn" data-mode="study">Start Study</button>
+          </div>
+        </article>
+
+        <article class="mode-card mode-contested" data-mode="contested">
+          <div class="mode-badge badge-purple">TRICKY SET</div>
+          <div class="mode-icon">⚖️</div>
+          <h3>Split-Vote Arena</h3>
+          <p>Drill questions where ExamTopics' key &amp; community votes diverge or split—know the tricky edge cases!</p>
+          <div class="mode-controls">
+            <span class="mode-meta">Contested &amp; Split Questions</span>
+            <button class="btn btn-purple btn-sm start-mode-btn" data-mode="contested">Challenge Me</button>
+          </div>
+        </article>
+      </div>
+
+      <!-- Topic Filter & Breakdown -->
+      <div class="filter-bar-card">
+        <div class="filter-top">
+          <div>
+            <h3>Scope &amp; Topic Filter</h3>
+            <p class="filter-sub">Applies to Arcade, Survival, Blitz, and Study modes</p>
+          </div>
+          <div class="filter-pills" id="typeFilterPills">
+            <button class="chip active" data-type="all">All Types (283)</button>
+            <button class="chip" data-type="single">Single Choice (194)</button>
+            <button class="chip" data-type="multi">Multi-Select (72)</button>
+            <button class="chip" data-type="dragdrop">Drag &amp; Drop (17)</button>
+            <button class="chip" data-type="unmastered">Unmastered Only</button>
+            <button class="chip" data-type="flagged">Flagged (<span id="flaggedCountChip">0</span>)</button>
+          </div>
+        </div>
+        <div class="topics-grid" id="topicsGrid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== GAMEPLAY ARENA ==================== -->
+    <section id="screenGame" class="screen">
+      <!-- Live Arena HUD -->
+      <div class="arena-hud">
+        <div class="hud-left">
+          <button class="btn btn-ghost btn-sm" id="btnQuitGame">← Exit</button>
+          <div class="mode-tag" id="arenaModeTag">ARCADE</div>
+          <div class="q-counter" id="arenaCounter">Q 1 / 20</div>
+        </div>
+
+        <div class="hud-center">
+          <div class="hud-metric" id="hudHeartsWrap">
+            <span class="metric-label">LIVES</span>
+            <span class="hearts-row" id="hudHearts">❤️❤️❤️</span>
+          </div>
+          <div class="hud-metric hidden" id="hudTimerWrap">
+            <span class="metric-label">TIME</span>
+            <span class="timer-val" id="hudTimer">01:30</span>
+          </div>
+          <div class="hud-metric">
+            <span class="metric-label">STREAK</span>
+            <span class="streak-val" id="hudStreak">🔥 0 (1x)</span>
+          </div>
+          <div class="hud-metric">
+            <span class="metric-label">SCORE</span>
+            <span class="score-val" id="hudScore">0</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <button class="powerup-btn" id="pu5050" title="Eliminate half of wrong choices (or auto-place 1 Drag &amp; Drop pair)">
+            <span>✂️ 50/50</span>
+            <span class="pu-count" id="pu5050Count">2</span>
+          </button>
+          <button class="powerup-btn" id="puOracle" title="Peek at ExamTopics Community Vote Pulse">
+            <span>📊 Oracle</span>
+            <span class="pu-count" id="puOracleCount">2</span>
+          </button>
+          <button class="powerup-btn" id="puShield" title="Protect streak &amp; skip this question">
+            <span>🛡️ Skip</span>
+            <span class="pu-count" id="puShieldCount">1</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress bar -->
+      <div class="arena-progress-track">
+        <div class="arena-progress-fill" id="arenaProgressFill"></div>
+      </div>
+
+      <!-- Question Card -->
+      <div class="question-stage" id="questionStage">
+        <div class="q-meta-row">
+          <div class="q-badges">
+            <span class="badge badge-topic" id="qTopicBadge">Topic 1 · Configuration</span>
+            <span class="badge badge-num" id="qNumberBadge">Exam Q #1</span>
+            <span class="badge badge-kind" id="qKindBadge">Single Choice</span>
+          </div>
+          <div class="q-actions-mini">
+            <button class="flag-btn" id="btnFlagQ" title="Bookmark / Flag this question">☆ Flag</button>
+          </div>
+        </div>
+
+        <div class="q-stem" id="qStem"></div>
+        <div class="q-table-wrap hidden" id="qTableWrap"></div>
+
+        <!-- Oracle Hint Box -->
+        <div class="oracle-box hidden" id="oracleBox"></div>
+
+        <!-- MCQ Options -->
+        <div class="options-list" id="optionsList"></div>
+
+        <!-- Drag & Drop Interactive Board -->
+        <div class="dragdrop-board hidden" id="dragdropBoard">
+          <div class="dd-instructions">
+            Drag items into the matching slots — or <strong>click an item</strong>, then <strong>click a slot</strong>!
+          </div>
+          <div class="dd-columns">
+            <div class="dd-bank-col">
+              <div class="dd-col-title">Available Items</div>
+              <div class="dd-bank" id="ddBank"></div>
+            </div>
+            <div class="dd-slots-col">
+              <div class="dd-col-title">Answer Area</div>
+              <div class="dd-slots" id="ddSlots"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Feedback Banner -->
+        <div class="feedback-banner hidden" id="feedbackBanner">
+          <div class="fb-header">
+            <div class="fb-title" id="fbTitle"></div>
+            <div class="fb-points" id="fbPoints"></div>
+          </div>
+          <div class="fb-answer-line" id="fbAnswerLine"></div>
+          <div class="fb-votes" id="fbVotes"></div>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div class="stage-footer">
+          <div class="kbd-hint" id="kbdHint">Shortcuts: 1–5 select · Enter submit/next · F flag</div>
+          <div class="stage-btns">
+            <button class="btn btn-primary btn-lg hidden" id="btnSubmitAnswer">Check Answer</button>
+            <button class="btn btn-secondary btn-lg hidden" id="btnNextQuestion">Next Question →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== RESULTS / DEBRIEF SCREEN ==================== -->
+    <section id="screenResults" class="screen">
+      <div class="results-card">
+        <div class="results-hero">
+          <div class="results-trophy" id="resTrophy">🏆</div>
+          <h2 id="resHeadline">Quest Complete!</h2>
+          <p class="results-sub" id="resSub">Great run through the ServiceNow CMDB.</p>
+        </div>
+
+        <div class="results-stats-grid">
+          <div class="res-stat"><span>Score</span><strong id="resScore">0</strong></div>
+          <div class="res-stat"><span>Accuracy</span><strong id="resAccuracy">0%</strong></div>
+          <div class="res-stat"><span>Best Streak</span><strong id="resBestStreak">0</strong></div>
+          <div class="res-stat"><span>XP Earned</span><strong id="resXp">+0 XP</strong></div>
+        </div>
+
+        <div class="results-actions">
+          <button class="btn btn-primary btn-lg" id="btnPlayAgain">🔄 Play Again</button>
+          <button class="btn btn-danger btn-lg hidden" id="btnRetryWrongRun">🩹 Retry Missed in Run</button>
+          <button class="btn btn-outline btn-lg" id="btnBackHome">🏠 Command Center</button>
+        </div>
+
+        <div class="review-section">
+          <h3>Run Breakdown</h3>
+          <div class="review-list" id="resReviewList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== QUESTION BANK EXPLORER MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="modalExplorer" role="dialog" aria-modal="true" aria-labelledby="explorerTitle">
+    <div class="modal-panel modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="explorerTitle">CIS-DF Question Bank (283 Questions)</h2>
+          <p class="modal-sub">Search any keyword, CI class, table name, or question number</p>
+        </div>
+        <button class="icon-btn" id="closeExplorer">✕</button>
+      </div>
+      <div class="explorer-controls">
+        <input type="search" id="explorerSearch" class="search-input" placeholder="Search e.g. 'IRE', 'Dynamic CI Group', 'cmdb_ci_appl', '#109'..." />
+        <select id="explorerTopic" class="mini-select">
+          <option value="all">All Topics</option>
+          <option value="1">Topic 1: Configuration</option>
+          <option value="2">Topic 2: Ingest</option>
+          <option value="3">Topic 3: Govern</option>
+          <option value="4">Topic 4: Insight</option>
+          <option value="5">Topic 5: CSDM Fundamentals</option>
+        </select>
+        <select id="explorerStatus" class="mini-select">
+          <option value="all">All Status</option>
+          <option value="missed">Missed</option>
+          <option value="flagged">Flagged</option>
+          <option value="mastered">Mastered</option>
+          <option value="unseen">Unseen</option>
+          <option value="contested">Split/Contested Votes</option>
+        </select>
+        <button class="btn btn-primary btn-sm" id="btnPlayFilteredExplorer">▶ Play These</button>
+      </div>
+      <div class="explorer-count" id="explorerCount">Showing 283 questions</div>
+      <div class="explorer-list" id="explorerList"></div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="modalSettings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h2 id="settingsTitle">Game Settings &amp; Data</h2>
+        <button class="icon-btn" id="closeSettings">✕</button>
+      </div>
+      <div class="settings-body">
+        <label class="setting-row">
+          <div>
+            <strong>Accept Community Top Vote on Split Questions</strong>
+            <p>For the 9 questions where ExamTopics' stated key differs from the top community vote, count either as correct.</p>
+          </div>
+          <input type="checkbox" id="optAcceptCommunity" />
+        </label>
+        <label class="setting-row">
+          <div>
+            <strong>Shuffle Answer Option Order (MCQ)</strong>
+            <p>Randomize A/B/C/D display order each time so you learn concepts instead of letter positions.</p>
+          </div>
+          <input type="checkbox" id="optShuffleOptions" />
+        </label>
+        <label class="setting-row">
+          <div>
+            <strong>Auto-Reveal Community Votes After Answering</strong>
+            <p>Show ExamTopics community voting percentages and discussion count in feedback.</p>
+          </div>
+          <input type="checkbox" id="optShowVotes" checked />
+        </label>
+        <div class="setting-danger-zone">
+          <button class="btn btn-outline btn-sm" id="btnExportProgress">⬇ Export Progress JSON</button>
+          <button class="btn btn-danger btn-sm" id="btnResetProgress">🗑 Reset Mastery &amp; Scores</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="questions.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
