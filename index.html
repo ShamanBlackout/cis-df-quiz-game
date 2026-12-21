@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CMDB Quest — ServiceNow CIS-DF Mastery Arcade (283 Q&amp;A)</title>
+  <title>CMDB Quest — ServiceNow CIS-DF Exam Simulator &amp; Arcade (283 Q&amp;A)</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -16,7 +16,7 @@
       <div class="brand-badge">CI</div>
       <div class="brand-text">
         <span class="brand-title">CMDB Quest</span>
-        <span class="brand-sub">ServiceNow CIS-DF · 283 Questions</span>
+        <span class="brand-sub">ServiceNow CIS-DF · Blueprint Exam &amp; Arcade</span>
       </div>
     </div>
 
@@ -48,21 +48,23 @@
     <section id="screenHome" class="screen active">
       <div class="hero-card">
         <div class="hero-copy">
-          <div class="eyebrow">SERVICENOW CIS-DATA FOUNDATIONS</div>
-          <h1>Master All 283 CMDB &amp; CSDM Challenges</h1>
+          <div class="eyebrow">SERVICENOW CIS-DATA FOUNDATIONS (CIS-DF)</div>
+          <h1>Exam Simulator &amp; CMDB Mastery Arcade</h1>
           <p class="hero-desc">
-            Battle through Configuration, Ingestion, Governance, Insight, and CSDM 5 scenarios—including
-            all <strong>17 interactive Drag &amp; Drop</strong> puzzles, <strong>72 multi-select</strong> drills,
-            and <strong>community vote intelligence</strong>.
+            Practice with a true-to-blueprint <strong>60-question, 90-minute ServiceNow mock exam</strong>
+            weighted across Configuration (15%), Ingest (19%), Govern (35%), Insight (20%), and CSDM (11%)—or play fast arcade drills across all <strong>283 Q&amp;As</strong>.
           </p>
           <div class="hero-actions">
-            <button class="btn btn-primary btn-lg" id="btnQuickPlay">
-              <span>🚀 Quick Arcade (20 Qs)</span>
+            <button class="btn btn-primary btn-lg" id="btnStartExamHero">
+              <span>🎓 Start 60-Q Mock Exam (90:00)</span>
             </button>
-            <button class="btn btn-secondary btn-lg" id="btnMarathon">
+            <button class="btn btn-secondary btn-lg" id="btnQuickPlay">
+              <span>⚡ Quick Arcade (20 Qs)</span>
+            </button>
+            <button class="btn btn-outline btn-lg" id="btnMarathon">
               <span>🏆 Full 283 Marathon</span>
             </button>
-            <button class="btn btn-outline btn-lg hidden" id="btnPracticeMissed">
+            <button class="btn btn-danger btn-lg hidden" id="btnPracticeMissed">
               <span>🩹 Retry Missed (<span id="missedCountBtn">0</span>)</span>
             </button>
           </div>
@@ -79,17 +81,59 @@
             </div>
           </div>
           <div class="best-scores-mini">
+            <div><span>Mock Exam</span><strong id="bestExam">0%</strong></div>
             <div><span>Arcade Best</span><strong id="bestArcade">0</strong></div>
-            <div><span>Survival Best</span><strong id="bestSurvival">0</strong></div>
-            <div><span>Blitz Best</span><strong id="bestBlitz">0</strong></div>
+            <div><span>Survival</span><strong id="bestSurvival">0</strong></div>
           </div>
+        </div>
+      </div>
+
+      <!-- Featured Official Exam Blueprint Card -->
+      <div class="exam-blueprint-banner">
+        <div class="bp-banner-top">
+          <div>
+            <div class="bp-badge-row">
+              <span class="mode-badge badge-green">OFFICIAL BLUEPRINT SIMULATOR</span>
+              <span class="bp-meta-pill">60 Questions</span>
+              <span class="bp-meta-pill">90 Minutes Max</span>
+              <span class="bp-meta-pill">70% Passing Target (42/60)</span>
+            </div>
+            <h2>ServiceNow CIS-DF Mock Certification Exam</h2>
+            <p class="bp-sub">
+              Stratified across all 37 exam objectives so every 60-question draw mirrors the official weighting:
+              <strong>9</strong> Configuration · <strong>11</strong> Ingest · <strong>21</strong> Govern · <strong>12</strong> Insight · <strong>7</strong> CSDM Fundamentals.
+            </p>
+          </div>
+          <div class="bp-launch-box">
+            <label class="bp-mode-select-label">
+              Exam Style:
+              <select id="examStyleSelect" class="mini-select">
+                <option value="strict" selected>Strict Certification (Grade at End + Review Grid)</option>
+                <option value="coach">Coach Mode (90m Clock + Instant Feedback &amp; XP)</option>
+              </select>
+            </label>
+            <label class="inline-check">
+              <input type="checkbox" id="examPrioritizeWeak" /> Prioritize unseen / missed questions
+            </label>
+            <button class="btn btn-primary btn-lg" id="btnStartBlueprintExam">
+              <span>🎯 Launch 60-Q Exam (90:00)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="bp-weights-bar">
+          <div class="bp-w-seg w1" style="width:15%" title="Configuration: 15% (9 questions)"><span>Config 15% (9)</span></div>
+          <div class="bp-w-seg w2" style="width:19%" title="Ingest: 19% (11 questions)"><span>Ingest 19% (11)</span></div>
+          <div class="bp-w-seg w3" style="width:35%" title="Govern: 35% (21 questions)"><span>Govern 35% (21)</span></div>
+          <div class="bp-w-seg w4" style="width:20%" title="Insight: 20% (12 questions)"><span>Insight 20% (12)</span></div>
+          <div class="bp-w-seg w5" style="width:11%" title="CSDM: 11% (7 questions)"><span>CSDM 11% (7)</span></div>
         </div>
       </div>
 
       <!-- Mode Selector -->
       <div class="section-header">
-        <h2>Choose Your Game Mode</h2>
-        <span class="section-hint">Pick a mode, filter by topic below, or launch straight in</span>
+        <h2>Training &amp; Arcade Modes</h2>
+        <span class="section-hint">Filter by Blueprint Domain &amp; Question Type below for targeted practice</span>
       </div>
 
       <div class="modes-grid">
@@ -103,7 +147,7 @@
               <select id="arcadeLength" class="mini-select">
                 <option value="10">10 Questions</option>
                 <option value="20" selected>20 Questions</option>
-                <option value="50">50 Questions</option>
+                <option value="60">60 Questions</option>
                 <option value="283">All Matching</option>
               </select>
             </label>
@@ -115,7 +159,7 @@
           <div class="mode-badge badge-danger">3 HEARTS</div>
           <div class="mode-icon">❤️</div>
           <h3>Boss Survival</h3>
-          <p>Endless gauntlet with <strong>3 lives</strong>. Correct streaks heal bonus shield; 3 misses and the CMDB crashes!</p>
+          <p>Endless gauntlet with <strong>3 lives</strong>. 7-streaks restore a lost heart; 3 misses and the CMDB crashes!</p>
           <div class="mode-controls">
             <span class="mode-meta">Endless · High Score Run</span>
             <button class="btn btn-danger btn-sm start-mode-btn" data-mode="survival">Enter Gauntlet</button>
@@ -128,7 +172,7 @@
           <h3>90-Second Blitz</h3>
           <p>Rapid-fire speed run! Right answers add <strong>+3s</strong> and speed bonuses; wrong answers drain <strong>-4s</strong>.</p>
           <div class="mode-controls">
-            <span class="mode-meta">Fastest Finger Wins</span>
+            <span class="mode-meta">Best: <strong id="bestBlitzInline">0</strong></span>
             <button class="btn btn-warn btn-sm start-mode-btn" data-mode="blitz">Start Blitz</button>
           </div>
         </article>
@@ -148,7 +192,7 @@
           <div class="mode-badge badge-green">ZEN MODE</div>
           <div class="mode-icon">📚</div>
           <h3>Study &amp; Review</h3>
-          <p>No timer, no hearts lost. Step through in order or shuffled with instant vote breakdowns &amp; bookmarking.</p>
+          <p>No timer, no hearts lost. Step through sequentially or shuffled with instant vote breakdowns &amp; flags.</p>
           <div class="mode-controls">
             <label class="inline-check">
               <input type="checkbox" id="studyOrdered" checked /> Sequential order
@@ -161,7 +205,7 @@
           <div class="mode-badge badge-purple">TRICKY SET</div>
           <div class="mode-icon">⚖️</div>
           <h3>Split-Vote Arena</h3>
-          <p>Drill questions where ExamTopics' key &amp; community votes diverge or split—know the tricky edge cases!</p>
+          <p>Drill questions where ExamTopics' key &amp; community votes split or diverge—know the tricky edge cases!</p>
           <div class="mode-controls">
             <span class="mode-meta">Contested &amp; Split Questions</span>
             <button class="btn btn-purple btn-sm start-mode-btn" data-mode="contested">Challenge Me</button>
@@ -169,12 +213,12 @@
         </article>
       </div>
 
-      <!-- Topic Filter & Breakdown -->
+      <!-- Blueprint Domain Filter & Breakdown -->
       <div class="filter-bar-card">
         <div class="filter-top">
           <div>
-            <h3>Scope &amp; Topic Filter</h3>
-            <p class="filter-sub">Applies to Arcade, Survival, Blitz, and Study modes</p>
+            <h3>Blueprint Domains &amp; Drill Scope</h3>
+            <p class="filter-sub">Click a domain tile to toggle scope for Arcade, Survival, Blitz, and Study · Click "Objectives" to inspect or drill any blueprint bullet</p>
           </div>
           <div class="filter-pills" id="typeFilterPills">
             <button class="chip active" data-type="all">All Types (283)</button>
@@ -205,20 +249,30 @@
             <span class="hearts-row" id="hudHearts">❤️❤️❤️</span>
           </div>
           <div class="hud-metric hidden" id="hudTimerWrap">
-            <span class="metric-label">TIME</span>
-            <span class="timer-val" id="hudTimer">01:30</span>
+            <span class="metric-label">TIME LEFT</span>
+            <span class="timer-val" id="hudTimer">90:00</span>
           </div>
-          <div class="hud-metric">
+          <div class="hud-metric hidden" id="hudExamProgressWrap">
+            <span class="metric-label">ANSWERED</span>
+            <span class="score-val" id="hudExamAnswered">0 / 60</span>
+          </div>
+          <div class="hud-metric" id="hudStreakWrap">
             <span class="metric-label">STREAK</span>
             <span class="streak-val" id="hudStreak">🔥 0 (1x)</span>
           </div>
-          <div class="hud-metric">
+          <div class="hud-metric" id="hudScoreWrap">
             <span class="metric-label">SCORE</span>
             <span class="score-val" id="hudScore">0</span>
           </div>
         </div>
 
         <div class="hud-right">
+          <button class="powerup-btn hidden" id="btnExamNav">
+            <span>📋 Grid (1–60)</span>
+          </button>
+          <button class="btn btn-primary btn-sm hidden" id="btnFinishExamTop">
+            <span>✅ Submit Exam</span>
+          </button>
           <button class="powerup-btn" id="pu5050" title="Eliminate half of wrong choices (or auto-place 1 Drag &amp; Drop pair)">
             <span>✂️ 50/50</span>
             <span class="pu-count" id="pu5050Count">2</span>
@@ -243,15 +297,17 @@
       <div class="question-stage" id="questionStage">
         <div class="q-meta-row">
           <div class="q-badges">
-            <span class="badge badge-topic" id="qTopicBadge">Topic 1 · Configuration</span>
+            <span class="badge badge-topic" id="qTopicBadge">Domain 1 · Configuration (15%)</span>
+            <span class="badge badge-obj" id="qObjBadge">Obj 1.1</span>
             <span class="badge badge-num" id="qNumberBadge">Exam Q #1</span>
             <span class="badge badge-kind" id="qKindBadge">Single Choice</span>
           </div>
           <div class="q-actions-mini">
-            <button class="flag-btn" id="btnFlagQ" title="Bookmark / Flag this question">☆ Flag</button>
+            <button class="flag-btn" id="btnFlagQ" title="Bookmark / Flag this question for review">☆ Flag</button>
           </div>
         </div>
 
+        <div class="q-obj-subline" id="qObjSubline"></div>
         <div class="q-stem" id="qStem"></div>
         <div class="q-table-wrap hidden" id="qTableWrap"></div>
 
@@ -292,6 +348,8 @@
         <div class="stage-footer">
           <div class="kbd-hint" id="kbdHint">Shortcuts: 1–5 select · Enter submit/next · F flag</div>
           <div class="stage-btns">
+            <button class="btn btn-outline btn-lg hidden" id="btnExamPrev">← Previous</button>
+            <button class="btn btn-primary btn-lg hidden" id="btnExamNext">Save &amp; Next →</button>
             <button class="btn btn-primary btn-lg hidden" id="btnSubmitAnswer">Check Answer</button>
             <button class="btn btn-secondary btn-lg hidden" id="btnNextQuestion">Next Question →</button>
           </div>
@@ -304,30 +362,96 @@
       <div class="results-card">
         <div class="results-hero">
           <div class="results-trophy" id="resTrophy">🏆</div>
+          <div class="pass-pill hidden" id="resPassPill">PASS</div>
           <h2 id="resHeadline">Quest Complete!</h2>
           <p class="results-sub" id="resSub">Great run through the ServiceNow CMDB.</p>
         </div>
 
         <div class="results-stats-grid">
-          <div class="res-stat"><span>Score</span><strong id="resScore">0</strong></div>
+          <div class="res-stat"><span id="resScoreLabel">Score</span><strong id="resScore">0</strong></div>
           <div class="res-stat"><span>Accuracy</span><strong id="resAccuracy">0%</strong></div>
-          <div class="res-stat"><span>Best Streak</span><strong id="resBestStreak">0</strong></div>
+          <div class="res-stat"><span id="resThirdLabel">Best Streak</span><strong id="resBestStreak">0</strong></div>
           <div class="res-stat"><span>XP Earned</span><strong id="resXp">+0 XP</strong></div>
+        </div>
+
+        <!-- Blueprint Domain Score Report -->
+        <div class="domain-report-card hidden" id="domainReportCard">
+          <div class="domain-report-head">
+            <h3>Blueprint Domain Score Report</h3>
+            <span class="section-hint">Performance across official CIS-DF exam weights</span>
+          </div>
+          <div class="domain-report-bars" id="domainReportBars"></div>
         </div>
 
         <div class="results-actions">
           <button class="btn btn-primary btn-lg" id="btnPlayAgain">🔄 Play Again</button>
           <button class="btn btn-danger btn-lg hidden" id="btnRetryWrongRun">🩹 Retry Missed in Run</button>
+          <button class="btn btn-warn btn-lg hidden" id="btnDrillWeakest">🎯 Drill Weakest Domain</button>
           <button class="btn btn-outline btn-lg" id="btnBackHome">🏠 Command Center</button>
         </div>
 
         <div class="review-section">
-          <h3>Run Breakdown</h3>
+          <div class="review-head-row">
+            <h3>Run Breakdown</h3>
+            <div class="filter-pills" id="reviewFilterPills">
+              <button class="chip active" data-rfilter="all">All</button>
+              <button class="chip" data-rfilter="missed">Missed Only</button>
+              <button class="chip" data-rfilter="flagged">Flagged</button>
+            </div>
+          </div>
           <div class="review-list" id="resReviewList"></div>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- ==================== 60-QUESTION EXAM NAVIGATOR MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="modalExamNav" role="dialog" aria-modal="true" aria-labelledby="examNavTitle">
+    <div class="modal-panel modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="examNavTitle">Exam Question Navigator (1–60)</h2>
+          <p class="modal-sub" id="examNavSummary">Jump to any question, inspect unanswered items, or submit your exam</p>
+        </div>
+        <button class="icon-btn" id="closeExamNav">✕</button>
+      </div>
+      <div class="nav-legend-row">
+        <div class="nav-legend">
+          <span><i class="leg-dot current"></i> Current</span>
+          <span><i class="leg-dot answered"></i> Answered</span>
+          <span><i class="leg-dot flagged"></i> Flagged</span>
+          <span><i class="leg-dot blank"></i> Unanswered</span>
+        </div>
+        <div class="filter-pills" id="navFilterPills">
+          <button class="chip active" data-nfilter="all">All (60)</button>
+          <button class="chip" data-nfilter="unanswered">Unanswered</button>
+          <button class="chip" data-nfilter="flagged">Flagged</button>
+        </div>
+      </div>
+      <div class="exam-nav-grid" id="examNavGrid"></div>
+      <div class="exam-nav-footer">
+        <div class="exam-submit-warn hidden" id="examSubmitWarn"></div>
+        <div class="stage-btns">
+          <button class="btn btn-outline btn-sm" id="btnCancelSubmit">Continue Reviewing</button>
+          <button class="btn btn-primary btn-lg" id="btnConfirmSubmitExam">Submit &amp; Grade Exam</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== BLUEPRINT OBJECTIVES MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="modalObjectives" role="dialog" aria-modal="true" aria-labelledby="objectivesTitle">
+    <div class="modal-panel modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="objectivesTitle">Blueprint Objectives</h2>
+          <p class="modal-sub" id="objectivesSub">Drill any specific ServiceNow CIS-DF exam objective</p>
+        </div>
+        <button class="icon-btn" id="closeObjectives">✕</button>
+      </div>
+      <div class="objectives-list" id="objectivesList"></div>
+    </div>
+  </div>
 
   <!-- ==================== QUESTION BANK EXPLORER MODAL ==================== -->
   <div class="modal-backdrop hidden" id="modalExplorer" role="dialog" aria-modal="true" aria-labelledby="explorerTitle">
@@ -335,19 +459,19 @@
       <div class="modal-head">
         <div>
           <h2 id="explorerTitle">CIS-DF Question Bank (283 Questions)</h2>
-          <p class="modal-sub">Search any keyword, CI class, table name, or question number</p>
+          <p class="modal-sub">Search any keyword, blueprint domain, CI class, table name, or question number</p>
         </div>
         <button class="icon-btn" id="closeExplorer">✕</button>
       </div>
       <div class="explorer-controls">
         <input type="search" id="explorerSearch" class="search-input" placeholder="Search e.g. 'IRE', 'Dynamic CI Group', 'cmdb_ci_appl', '#109'..." />
         <select id="explorerTopic" class="mini-select">
-          <option value="all">All Topics</option>
-          <option value="1">Topic 1: Configuration</option>
-          <option value="2">Topic 2: Ingest</option>
-          <option value="3">Topic 3: Govern</option>
-          <option value="4">Topic 4: Insight</option>
-          <option value="5">Topic 5: CSDM Fundamentals</option>
+          <option value="all">All Blueprint Domains</option>
+          <option value="1">1. Configuration (15%)</option>
+          <option value="2">2. Ingest (19%)</option>
+          <option value="3">3. Govern (35%)</option>
+          <option value="4">4. Insight (20%)</option>
+          <option value="5">5. CSDM Fundamentals (11%)</option>
         </select>
         <select id="explorerStatus" class="mini-select">
           <option value="all">All Status</option>
