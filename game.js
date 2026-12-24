@@ -135,6 +135,8 @@
   let reviewFilter = 'all';
 
   let session = null;
+  let activePointerDrag = null;
+  let suppressNextChipClick = false;
 
   // -------------------- Helpers --------------------
   const $ = (id) => document.getElementById(id);
@@ -250,6 +252,7 @@
 
   // -------------------- Home & HUD Sync --------------------
   function switchScreen(screenId) {
+    cleanupPointerDrag();
     ['screenHome', 'screenGame', 'screenResults'].forEach((id) => {
       $(id).classList.toggle('active', id === screenId);
     });
@@ -749,7 +752,26 @@
   }
 
   // -------------------- Drag & Drop Interactive Board --------------------
+  function cleanupPointerDrag() {
+    if (!activePointerDrag) return;
+    window.removeEventListener('pointermove', activePointerDrag.onMove);
+    window.removeEventListener('pointerup', activePointerDrag.onUp);
+    window.removeEventListener('pointercancel', activePointerDrag.onCancel);
+    window.removeEventListener('blur', activePointerDrag.onCancel);
+    if (activePointerDrag.ghostEl && activePointerDrag.ghostEl.parentNode) {
+      activePointerDrag.ghostEl.parentNode.removeChild(activePointerDrag.ghostEl);
+    }
+    if (activePointerDrag.chipEl) {
+      activePointerDrag.chipEl.classList.remove('is-dragging-source');
+    }
+    document.querySelectorAll('.dd-slot-row.drag-over, .dd-dropzone.drag-over, .dd-bank.drag-over').forEach((el) => {
+      el.classList.remove('drag-over');
+    });
+    activePointerDrag = null;
+  }
+
   function renderDragDrop(q) {
+    cleanupPointerDrag();
     let savedResp = session.isStrictExam ? session.responses[q.id] : null;
     if (savedResp && savedResp.pairs) {
       session.currentRendered = {
@@ -804,6 +826,7 @@
   }
 
   function redrawDragDrop(bankOrdering = null) {
+    cleanupPointerDrag();
     const q = session.deck[session.idx];
     const cur = session.currentRendered;
     const order = bankOrdering || cur.bankOrder || q.dragItems;
@@ -812,28 +835,26 @@
 
     const bankEl = $('ddBank');
     bankEl.innerHTML = '';
-    bankItems.forEach((item) => {
-      bankEl.appendChild(makeChipEl(item, null));
-    });
+    if (bankItems.length === 0) {
+      const emptyHint = document.createElement('div');
+      emptyHint.className = 'dd-bank-empty';
+      emptyHint.textContent = 'All items placed — click or drag an item back here to remove it';
+      bankEl.appendChild(emptyHint);
+    } else {
+      bankItems.forEach((item) => {
+        bankEl.appendChild(makeChipEl(item, null));
+      });
+    }
 
-    bankEl.ondragover = (e) => {
+    bankEl.onclick = () => {
       if (session.answered) return;
-      e.preventDefault();
-    };
-    bankEl.ondrop = (e) => {
-      if (session.answered) return;
-      e.preventDefault();
-      const fromSlot = e.dataTransfer.getData('text/fromSlot');
-      if (fromSlot !== '' && fromSlot !== 'null') {
-        const idx = parseInt(fromSlot, 10);
-        if (!cur.lockedSlots.has(idx)) {
-          cur.slots[idx] = null;
-          cur.pickedItem = null;
-          cur.pickedFromSlot = null;
-          AudioFX.click();
-          syncStrictDragDropState();
-          redrawDragDrop();
-        }
+      if (cur.pickedFromSlot !== null && !cur.lockedSlots.has(cur.pickedFromSlot)) {
+        cur.slots[cur.pickedFromSlot] = null;
+        cur.pickedItem = null;
+        cur.pickedFromSlot = null;
+        AudioFX.click();
+        syncStrictDragDropState();
+        redrawDragDrop();
       }
     };
 
@@ -853,23 +874,7 @@
         dz.textContent = 'Drop or click here';
       }
 
-      dz.addEventListener('dragover', (e) => {
-        if (session.answered || cur.lockedSlots.has(slotIdx)) return;
-        e.preventDefault();
-        dz.classList.add('drag-over');
-      });
-      dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
-      dz.addEventListener('drop', (e) => {
-        if (session.answered || cur.lockedSlots.has(slotIdx)) return;
-        e.preventDefault();
-        dz.classList.remove('drag-over');
-        const item = e.dataTransfer.getData('text/item');
-        const fromSlotStr = e.dataTransfer.getData('text/fromSlot');
-        const fromSlot = fromSlotStr !== '' && fromSlotStr !== 'null' ? parseInt(fromSlotStr, 10) : null;
-        if (item) placeIntoSlot(item, fromSlot, slotIdx);
-      });
-
-      dz.addEventListener('click', (e) => {
+      row.addEventListener('click', (e) => {
         if (session.answered || cur.lockedSlots.has(slotIdx)) return;
         if (cur.pickedItem) {
           e.stopPropagation();
@@ -892,6 +897,10 @@
     });
   }
 
+  function pointInRect(x, y, rect) {
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  }
+
   function makeChipEl(itemText, slotIdx) {
     const cur = session.currentRendered;
     const chip = document.createElement('div');
@@ -899,18 +908,113 @@
     if (cur.pickedItem === itemText) chip.classList.add('active-pick');
     chip.textContent = itemText;
     const isLocked = slotIdx !== null && cur.lockedSlots.has(slotIdx);
-    chip.draggable = !session.answered && !isLocked;
 
-    chip.addEventListener('dragstart', (e) => {
-      if (session.answered || isLocked) {
-        e.preventDefault();
-        return;
-      }
-      e.dataTransfer.setData('text/item', itemText);
-      e.dataTransfer.setData('text/fromSlot', slotIdx === null ? '' : String(slotIdx));
+    chip.addEventListener('dragstart', (e) => e.preventDefault());
+
+    chip.addEventListener('pointerdown', (e) => {
+      if (session.answered || isLocked) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      cleanupPointerDrag();
+      const rect = chip.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const offsetX = e.clientX - rect.left;
+      const offsetY = e.clientY - rect.top;
+
+      const drag = {
+        chipEl: chip,
+        ghostEl: null,
+        started: false,
+        hoveredSlot: null,
+        hoveredBank: false,
+        onMove: null,
+        onUp: null,
+        onCancel: null
+      };
+
+      const updateDropHighlights = (clientX, clientY) => {
+        let matchedSlot = null;
+        document.querySelectorAll('#ddSlots .dd-slot-row').forEach((rowEl) => {
+          const sIdx = parseInt(rowEl.dataset.slot, 10);
+          const locked = cur.lockedSlots.has(sIdx);
+          const hit = !locked && pointInRect(clientX, clientY, rowEl.getBoundingClientRect());
+          rowEl.classList.toggle('drag-over', hit);
+          const dzEl = rowEl.querySelector('.dd-dropzone');
+          if (dzEl) dzEl.classList.toggle('drag-over', hit);
+          if (hit) matchedSlot = sIdx;
+        });
+
+        const bankEl = $('ddBank');
+        const hitBank = slotIdx !== null && matchedSlot === null && pointInRect(clientX, clientY, bankEl.getBoundingClientRect());
+        bankEl.classList.toggle('drag-over', hitBank);
+
+        drag.hoveredSlot = matchedSlot;
+        drag.hoveredBank = hitBank;
+      };
+
+      drag.onMove = (ev) => {
+        const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+        if (!drag.started && dist > 5) {
+          drag.started = true;
+          chip.classList.add('is-dragging-source');
+          const ghost = chip.cloneNode(true);
+          ghost.classList.remove('is-dragging-source', 'active-pick');
+          ghost.classList.add('dd-drag-ghost');
+          ghost.style.width = `${rect.width}px`;
+          ghost.style.left = `${ev.clientX - offsetX}px`;
+          ghost.style.top = `${ev.clientY - offsetY}px`;
+          document.body.appendChild(ghost);
+          drag.ghostEl = ghost;
+        }
+        if (drag.started) {
+          ev.preventDefault();
+          drag.ghostEl.style.left = `${ev.clientX - offsetX}px`;
+          drag.ghostEl.style.top = `${ev.clientY - offsetY}px`;
+          updateDropHighlights(ev.clientX, ev.clientY);
+        }
+      };
+
+      drag.onUp = (ev) => {
+        if (drag.started) {
+          updateDropHighlights(ev.clientX, ev.clientY);
+          const targetSlot = drag.hoveredSlot;
+          const hitBank = drag.hoveredBank;
+          cleanupPointerDrag();
+          suppressNextChipClick = true;
+          setTimeout(() => { suppressNextChipClick = false; }, 80);
+
+          if (targetSlot !== null && !cur.lockedSlots.has(targetSlot)) {
+            placeIntoSlot(itemText, slotIdx, targetSlot);
+          } else if (hitBank && slotIdx !== null && !cur.lockedSlots.has(slotIdx)) {
+            cur.slots[slotIdx] = null;
+            cur.pickedItem = null;
+            cur.pickedFromSlot = null;
+            AudioFX.click();
+            syncStrictDragDropState();
+            redrawDragDrop();
+          }
+        } else {
+          cleanupPointerDrag();
+        }
+      };
+
+      drag.onCancel = () => {
+        cleanupPointerDrag();
+      };
+
+      activePointerDrag = drag;
+      window.addEventListener('pointermove', drag.onMove, { passive: false });
+      window.addEventListener('pointerup', drag.onUp);
+      window.addEventListener('pointercancel', drag.onCancel);
+      window.addEventListener('blur', drag.onCancel);
     });
 
     chip.addEventListener('click', (e) => {
+      if (suppressNextChipClick) {
+        e.stopPropagation();
+        return;
+      }
       if (session.answered || isLocked) return;
       e.stopPropagation();
       AudioFX.click();

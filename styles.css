@@ -1101,6 +1101,20 @@ html, body {
   border-radius: 14px;
   background: rgba(8, 15, 29, 0.55);
   border: 1px dashed var(--border);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.dd-bank.drag-over {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.1);
+}
+
+.dd-bank-empty {
+  margin: auto;
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--text-muted);
 }
 
 .dd-chip {
@@ -1112,7 +1126,9 @@ html, body {
   font-size: 0.88rem;
   font-weight: 600;
   cursor: grab;
+  -webkit-user-select: none;
   user-select: none;
+  touch-action: none;
   transition: all 0.13s ease;
 }
 
@@ -1124,6 +1140,23 @@ html, body {
 .dd-chip.active-pick {
   border-color: var(--amber);
   box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35);
+}
+
+.dd-chip.is-dragging-source {
+  opacity: 0.32;
+  border-style: dashed;
+}
+
+.dd-drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  cursor: grabbing;
+  background: #23406e;
+  border-color: var(--cyan);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55);
+  transform: scale(1.03);
+  transition: none;
 }
 
 .dd-slots {
@@ -1141,6 +1174,12 @@ html, body {
   border-radius: 12px;
   background: rgba(8, 15, 29, 0.65);
   border: 1px solid var(--border);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.dd-slot-row.drag-over {
+  border-color: var(--cyan);
+  background: rgba(56, 189, 248, 0.14);
 }
 
 .dd-slot-row.slot-correct {
@@ -1177,7 +1216,7 @@ html, body {
 .dd-dropzone .dd-chip {
   width: 100%;
   text-align: left;
-  cursor: pointer;
+  cursor: grab;
 }
 
 .dd-target-desc {
