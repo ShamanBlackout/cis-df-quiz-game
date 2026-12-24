@@ -1494,10 +1494,65 @@ html, body {
   background: rgba(8, 15, 29, 0.55);
   border-left: 4px solid var(--green);
   font-size: 0.88rem;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.12s ease;
+}
+
+.review-item:hover {
+  background: rgba(56, 189, 248, 0.1);
+  transform: translateX(2px);
 }
 
 .review-item.miss {
   border-left-color: var(--red);
+}
+
+.review-item-inspect {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
+.opt-review-tag {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  margin-left: 8px;
+}
+
+.opt-review-tag.tag-ok {
+  background: rgba(98, 216, 78, 0.2);
+  color: #bbf7d0;
+}
+
+.opt-review-tag.tag-key {
+  background: rgba(251, 191, 36, 0.2);
+  color: #fde68a;
+}
+
+.opt-review-tag.tag-bad {
+  background: rgba(251, 113, 133, 0.22);
+  color: #fecdd3;
+}
+
+.nav-cell.review-miss {
+  background: rgba(251, 113, 133, 0.18);
+  border-color: rgba(251, 113, 133, 0.65);
+  color: #fecdd3;
+}
+
+.leg-dot.missed { background: var(--red); }
+
+.dd-chip.is-review-chip {
+  cursor: default;
 }
 
 .review-item-meta {

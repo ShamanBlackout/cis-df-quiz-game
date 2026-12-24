@@ -384,6 +384,8 @@
         </div>
 
         <div class="results-actions">
+          <button class="btn btn-secondary btn-lg hidden" id="btnStepReviewAll">📖 Step Through All Answers</button>
+          <button class="btn btn-outline btn-lg hidden" id="btnStepReviewMissed">🔍 Step Through Missed</button>
           <button class="btn btn-primary btn-lg" id="btnPlayAgain">🔄 Play Again</button>
           <button class="btn btn-danger btn-lg hidden" id="btnRetryWrongRun">🩹 Retry Missed in Run</button>
           <button class="btn btn-warn btn-lg hidden" id="btnDrillWeakest">🎯 Drill Weakest Domain</button>
@@ -392,7 +394,7 @@
 
         <div class="review-section">
           <div class="review-head-row">
-            <h3>Run Breakdown</h3>
+            <h3>Run Breakdown <span class="section-hint">(click any row to inspect full Q&amp;A)</span></h3>
             <div class="filter-pills" id="reviewFilterPills">
               <button class="chip active" data-rfilter="all">All</button>
               <button class="chip" data-rfilter="missed">Missed Only</button>
@@ -416,7 +418,7 @@
         <button class="icon-btn" id="closeExamNav">✕</button>
       </div>
       <div class="nav-legend-row">
-        <div class="nav-legend">
+        <div class="nav-legend" id="navLegend">
           <span><i class="leg-dot current"></i> Current</span>
           <span><i class="leg-dot answered"></i> Answered</span>
           <span><i class="leg-dot flagged"></i> Flagged</span>
@@ -425,6 +427,8 @@
         <div class="filter-pills" id="navFilterPills">
           <button class="chip active" data-nfilter="all">All (60)</button>
           <button class="chip" data-nfilter="unanswered">Unanswered</button>
+          <button class="chip" data-nfilter="correct" style="display:none">Correct</button>
+          <button class="chip" data-nfilter="missed" style="display:none">Incorrect</button>
           <button class="chip" data-nfilter="flagged">Flagged</button>
         </div>
       </div>

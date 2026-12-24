@@ -437,6 +437,10 @@
       mode,
       isExamMode,
       isStrictExam: mode === 'exam_strict',
+      isReviewMode: false,
+      reviewIndices: [],
+      reviewPos: 0,
+      reviewFilterMode: 'all',
       customLabel,
       deck,
       idx: 0,
@@ -472,6 +476,9 @@
     };
     $('arenaModeTag').textContent = modeNames[mode] || mode.toUpperCase();
 
+    $('btnQuitGame').textContent = '← Exit';
+    $('hudScoreWrap').querySelector('.metric-label').textContent = 'SCORE';
+    $('btnExamNav').innerHTML = '<span>📋 Grid (1–60)</span>';
     $('hudHeartsWrap').classList.toggle('hidden', mode !== 'survival');
     $('hudTimerWrap').classList.toggle('hidden', !hasTimer);
     $('hudExamProgressWrap').classList.toggle('hidden', !session.isStrictExam);
@@ -1055,14 +1062,89 @@
     redrawDragDrop();
   }
 
-  // -------------------- Strict Exam Navigator & Finalize --------------------
+  // -------------------- Exam / Review Navigator Modal --------------------
   function openExamNavModal() {
-    if (!session || !session.isStrictExam) return;
+    if (!session || (!session.isStrictExam && !session.isReviewMode)) return;
+    navFilter = 'all';
+    document.querySelectorAll('#navFilterPills .chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.nfilter === 'all');
+    });
     renderExamNavGrid();
     $('modalExamNav').classList.remove('hidden');
   }
 
   function renderExamNavGrid() {
+    const isRev = Boolean(session.isReviewMode);
+    const legendEl = $('navLegend');
+    const allChip = document.querySelector('#navFilterPills [data-nfilter="all"]');
+    const unansChip = document.querySelector('#navFilterPills [data-nfilter="unanswered"]');
+    const corrChip = document.querySelector('#navFilterPills [data-nfilter="correct"]');
+    const missChip = document.querySelector('#navFilterPills [data-nfilter="missed"]');
+
+    if (isRev) {
+      $('examNavTitle').textContent = 'Review Question Navigator';
+      legendEl.innerHTML = `
+        <span><i class="leg-dot current"></i> Current</span>
+        <span><i class="leg-dot answered"></i> Correct</span>
+        <span><i class="leg-dot missed"></i> Incorrect</span>
+        <span><i class="leg-dot flagged"></i> Flagged</span>
+      `;
+      allChip.textContent = `All (${session.reviewIndices.length})`;
+      unansChip.style.display = 'none';
+      corrChip.style.display = '';
+      missChip.style.display = '';
+      $('examSubmitWarn').classList.add('hidden');
+      $('btnConfirmSubmitExam').classList.add('hidden');
+      $('btnCancelSubmit').textContent = 'Close Grid';
+
+      const corrCount = session.reviewIndices.filter((hi) => session.history[hi].isCorrect).length;
+      const missCount = session.reviewIndices.length - corrCount;
+      const flagCount = session.reviewIndices.filter((hi) => state.flaggedIds.includes(session.history[hi].id)).length;
+      $('examNavSummary').textContent = `${corrCount} correct · ${missCount} missed · ${flagCount} flagged`;
+
+      const grid = $('examNavGrid');
+      grid.innerHTML = '';
+      session.reviewIndices.forEach((histIdx, revPos) => {
+        const h = session.history[histIdx];
+        const flagged = state.flaggedIds.includes(h.id);
+        if (navFilter === 'correct' && !h.isCorrect) return;
+        if (navFilter === 'missed' && h.isCorrect) return;
+        if (navFilter === 'flagged' && !flagged) return;
+
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'nav-cell';
+        if (revPos === session.reviewPos) cell.classList.add('current');
+        else cell.classList.add(h.isCorrect ? 'answered' : 'review-miss');
+        if (flagged) cell.classList.add('flagged');
+
+        cell.innerHTML = `${histIdx + 1}${flagged ? '<span class="nav-flag-star">★</span>' : ''}`;
+        cell.title = `Q #${histIdx + 1} (Exam #${h.id} · ${h.isCorrect ? 'Correct' : 'Incorrect'})`;
+        cell.addEventListener('click', () => {
+          session.reviewPos = revPos;
+          $('modalExamNav').classList.add('hidden');
+          AudioFX.click();
+          renderReviewQuestion();
+        });
+        grid.appendChild(cell);
+      });
+      return;
+    }
+
+    $('examNavTitle').textContent = `Exam Question Navigator (1–${session.deck.length})`;
+    legendEl.innerHTML = `
+      <span><i class="leg-dot current"></i> Current</span>
+      <span><i class="leg-dot answered"></i> Answered</span>
+      <span><i class="leg-dot flagged"></i> Flagged</span>
+      <span><i class="leg-dot blank"></i> Unanswered</span>
+    `;
+    allChip.textContent = `All (${session.deck.length})`;
+    unansChip.style.display = '';
+    corrChip.style.display = 'none';
+    missChip.style.display = 'none';
+    $('btnConfirmSubmitExam').classList.remove('hidden');
+    $('btnCancelSubmit').textContent = 'Continue Reviewing';
+
     const total = session.deck.length;
     const answeredCount = getStrictAnsweredCount();
     const unansweredCount = total - answeredCount;
@@ -1108,6 +1190,7 @@
 
   function finalizeStrictExam(reasonHeadline = 'CIS-DF Mock Exam Graded') {
     stopTimer();
+    session.isStrictExam = false;
     $('modalExamNav').classList.add('hidden');
 
     session.history = [];
@@ -1313,6 +1396,18 @@
     }
 
     saveState();
+    if (q.type === 'dragdrop') {
+      session.responses[q.id] = {
+        pairs: cur.pairs,
+        bankOrder: cur.bankOrder,
+        slots: cur.slots.slice()
+      };
+    } else {
+      session.responses[q.id] = {
+        displayOpts: cur.displayOpts,
+        selectedOrig: Array.from(cur.selectedOrig)
+      };
+    }
     session.history.push({
       id: q.id,
       domainNum: getDomainNum(q),
@@ -1481,6 +1576,12 @@
     session.powerups.shield--;
     AudioFX.powerup();
     const q = session.deck[session.idx];
+    const cur = session.currentRendered;
+    if (q.type === 'dragdrop' && cur) {
+      session.responses[q.id] = { pairs: cur.pairs, bankOrder: cur.bankOrder, slots: cur.slots.slice() };
+    } else if (cur) {
+      session.responses[q.id] = { displayOpts: cur.displayOpts, selectedOrig: [] };
+    }
     session.history.push({
       id: q.id,
       domainNum: getDomainNum(q),
@@ -1573,6 +1674,17 @@
     }
 
     const wrongInRun = session.history.filter((h) => !h.isCorrect).map((h) => h.id);
+
+    const stepAllBtn = $('btnStepReviewAll');
+    stepAllBtn.classList.toggle('hidden', session.history.length === 0);
+    stepAllBtn.textContent = `📖 Step Through All (${session.history.length})`;
+    stepAllBtn.onclick = () => startStepReview('all', 0);
+
+    const stepMissedBtn = $('btnStepReviewMissed');
+    stepMissedBtn.classList.toggle('hidden', wrongInRun.length === 0);
+    stepMissedBtn.textContent = `🔍 Step Through Missed (${wrongInRun.length})`;
+    stepMissedBtn.onclick = () => startStepReview('missed', -1);
+
     $('btnRetryWrongRun').classList.toggle('hidden', wrongInRun.length === 0);
     $('btnRetryWrongRun').onclick = () => {
       const qs = QUESTIONS.filter((q) => wrongInRun.includes(q.id));
@@ -1617,15 +1729,266 @@
       const flaggedMark = state.flaggedIds.includes(h.id) ? ' · ★ Flagged' : '';
       const item = document.createElement('div');
       item.className = 'review-item' + (h.isCorrect ? '' : ' miss');
+      item.title = 'Click to inspect full question and answer breakdown';
       item.innerHTML = `
         <div>
           <div class="review-item-meta">${h.isCorrect ? '✅' : '❌'} #${i + 1} · Exam Q #${h.id} (Domain ${h.domainNum}${h.objCode ? ' · Obj ' + escapeHtml(h.objCode) : ''}${flaggedMark})</div>
           <div>${escapeHtml(h.question.slice(0, 150))}${h.question.length > 150 ? '…' : ''}</div>
           <div class="review-item-ans">Your answer: ${escapeHtml(h.userSummary)} · Key: ${escapeHtml(h.keySummary)}</div>
         </div>
+        <span class="review-item-inspect">Inspect →</span>
       `;
+      item.addEventListener('click', () => startStepReview('all', i));
       revList.appendChild(item);
     });
+  }
+
+  // -------------------- Step-Through Exam Review Mode --------------------
+  function startStepReview(filterMode = 'all', startHistoryIdx = 0) {
+    if (!session || session.history.length === 0) return;
+    const indices = [];
+    session.history.forEach((h, i) => {
+      if (filterMode === 'missed' && h.isCorrect) return;
+      if (filterMode === 'flagged' && !state.flaggedIds.includes(h.id)) return;
+      indices.push(i);
+    });
+    if (indices.length === 0) return;
+
+    session.isReviewMode = true;
+    session.reviewFilterMode = filterMode;
+    session.reviewIndices = indices;
+    const foundPos = startHistoryIdx >= 0 ? indices.indexOf(startHistoryIdx) : 0;
+    session.reviewPos = foundPos >= 0 ? foundPos : 0;
+
+    $('btnQuitGame').textContent = '← Results';
+    $('arenaModeTag').textContent = filterMode === 'missed' ? 'REVIEW MISSED' : 'EXAM REVIEW';
+    $('hudHeartsWrap').classList.add('hidden');
+    $('hudTimerWrap').classList.add('hidden');
+    $('hudExamProgressWrap').classList.add('hidden');
+    $('hudStreakWrap').classList.add('hidden');
+    $('hudScoreWrap').classList.remove('hidden');
+    $('hudScoreWrap').querySelector('.metric-label').textContent = 'RESULT';
+
+    const okCount = session.history.filter((h) => h.isCorrect).length;
+    const pct = Math.round((okCount / session.history.length) * 100);
+    $('hudScore').textContent = `${okCount}/${session.history.length} (${pct}%)`;
+
+    $('btnExamNav').classList.remove('hidden');
+    $('btnExamNav').innerHTML = `<span>📋 Review Grid (${indices.length})</span>`;
+    $('btnFinishExamTop').classList.add('hidden');
+    ['pu5050', 'puOracle', 'puShield'].forEach((id) => $(id).classList.add('hidden'));
+
+    switchScreen('screenGame');
+    renderReviewQuestion();
+  }
+
+  function exitReviewToResults() {
+    if (!session) return;
+    session.isReviewMode = false;
+    $('modalExamNav').classList.add('hidden');
+    $('btnQuitGame').textContent = '← Exit';
+    $('hudScoreWrap').querySelector('.metric-label').textContent = 'SCORE';
+    switchScreen('screenResults');
+  }
+
+  function renderReviewQuestion() {
+    cleanupPointerDrag();
+    const histIdx = session.reviewIndices[session.reviewPos];
+    const hist = session.history[histIdx];
+    const q = QUESTIONS.find((item) => item.id === hist.id);
+    if (!q) return;
+
+    const domMeta = getDomainMeta(getDomainNum(q));
+    session.answered = true;
+    session.idx = histIdx;
+
+    $('arenaCounter').textContent = `Review ${session.reviewPos + 1} / ${session.reviewIndices.length}`;
+    $('arenaProgressFill').style.width = `${Math.round(((session.reviewPos + 1) / session.reviewIndices.length) * 100)}%`;
+
+    $('questionStage').classList.remove('shake');
+    $('oracleBox').classList.add('hidden');
+    $('oracleBox').innerHTML = '';
+
+    $('qTopicBadge').textContent = `Domain ${domMeta.num} · ${domMeta.name} (${domMeta.weight}%)`;
+    $('qObjBadge').textContent = `Obj ${q.blueprintObj || domMeta.num + '.1'}`;
+    $('qNumberBadge').textContent = `Exam Q #${q.id} (Item #${histIdx + 1})`;
+    const kindText =
+      q.type === 'dragdrop'
+        ? `Drag & Drop (${q.pairs.length} matches)`
+        : q.type === 'multi'
+          ? `Multi-Select (Choose ${q.chooseCount})`
+          : 'Single Choice';
+    $('qKindBadge').textContent = kindText;
+
+    $('qObjSubline').textContent = q.blueprintObjText ? `Blueprint Focus: ${q.blueprintObjText}` : '';
+    syncFlagButton(q.id);
+    $('qStem').textContent = q.question;
+
+    const tableWrap = $('qTableWrap');
+    if (q.table) {
+      tableWrap.classList.remove('hidden');
+      const thead = q.table.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('');
+      const tbody = q.table.rows
+        .map((r) => `<tr>${r.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
+        .join('');
+      tableWrap.innerHTML = `<table class="q-data-table"><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`;
+    } else {
+      tableWrap.classList.add('hidden');
+      tableWrap.innerHTML = '';
+    }
+
+    const savedResp = session.responses[q.id];
+
+    if (q.type === 'dragdrop') {
+      $('optionsList').classList.add('hidden');
+      $('optionsList').innerHTML = '';
+      $('dragdropBoard').classList.remove('hidden');
+
+      const pairs = (savedResp && savedResp.pairs) ? savedResp.pairs : q.pairs;
+      const order = (savedResp && savedResp.bankOrder) ? savedResp.bankOrder : q.dragItems;
+      const slots = (savedResp && savedResp.slots) ? savedResp.slots : new Array(pairs.length).fill(null);
+      const placedSet = new Set(slots.filter(Boolean));
+      const bankItems = order.filter((item) => !placedSet.has(item));
+
+      const bankEl = $('ddBank');
+      bankEl.onclick = null;
+      bankEl.innerHTML = '';
+      if (bankItems.length === 0) {
+        const emptyHint = document.createElement('div');
+        emptyHint.className = 'dd-bank-empty';
+        emptyHint.textContent = 'No unplaced items';
+        bankEl.appendChild(emptyHint);
+      } else {
+        bankItems.forEach((item) => {
+          const chip = document.createElement('div');
+          chip.className = 'dd-chip is-review-chip';
+          chip.textContent = item;
+          bankEl.appendChild(chip);
+        });
+      }
+
+      const slotsEl = $('ddSlots');
+      slotsEl.innerHTML = '';
+      pairs.forEach((pair, slotIdx) => {
+        const placed = slots[slotIdx];
+        const ok = placed === pair.item;
+        const row = document.createElement('div');
+        row.className = 'dd-slot-row ' + (ok ? 'slot-correct' : 'slot-wrong');
+
+        const dz = document.createElement('div');
+        dz.className = 'dd-dropzone';
+        if (placed) {
+          const chip = document.createElement('div');
+          chip.className = 'dd-chip is-review-chip';
+          chip.textContent = placed;
+          dz.appendChild(chip);
+        } else {
+          dz.textContent = 'Unanswered';
+        }
+
+        const desc = document.createElement('div');
+        desc.className = 'dd-target-desc';
+        desc.textContent = pair.target;
+
+        row.appendChild(dz);
+        row.appendChild(desc);
+
+        if (!ok) {
+          const note = document.createElement('div');
+          note.className = 'dd-correction';
+          note.textContent = `Correct match: ${pair.item}`;
+          row.appendChild(note);
+        }
+        slotsEl.appendChild(row);
+      });
+    } else {
+      $('dragdropBoard').classList.add('hidden');
+      $('optionsList').classList.remove('hidden');
+
+      const displayOpts = (savedResp && savedResp.displayOpts)
+        ? savedResp.displayOpts
+        : q.options.map((opt) => ({
+            displayLabel: opt.label,
+            origLabel: opt.label,
+            text: opt.text,
+            mostVoted: opt.mostVoted
+          }));
+      const selectedSet = new Set(savedResp && savedResp.selectedOrig ? savedResp.selectedOrig : []);
+      const officialSet = new Set(q.answer.split(''));
+
+      const list = $('optionsList');
+      list.innerHTML = '';
+      displayOpts.forEach((opt) => {
+        const picked = selectedSet.has(opt.origLabel);
+        const inKey = officialSet.has(opt.origLabel);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = true;
+        btn.className = 'option-btn';
+        let tagHtml = '';
+        if (inKey && picked) {
+          btn.classList.add('correct');
+          tagHtml = '<span class="opt-review-tag tag-ok">✓ Your Pick · Correct</span>';
+        } else if (inKey && !picked) {
+          btn.classList.add(q.type === 'multi' && selectedSet.size > 0 ? 'missed-key' : 'correct');
+          tagHtml = '<span class="opt-review-tag tag-key">★ Correct Answer</span>';
+        } else if (!inKey && picked) {
+          btn.classList.add('wrong');
+          tagHtml = '<span class="opt-review-tag tag-bad">✗ Your Pick</span>';
+        }
+        btn.innerHTML = `
+          <span class="opt-key">${opt.displayLabel}</span>
+          <span class="opt-text">${escapeHtml(opt.text)}</span>
+          ${tagHtml}
+        `;
+        list.appendChild(btn);
+      });
+    }
+
+    const fb = $('feedbackBanner');
+    fb.classList.remove('hidden', 'fb-ok', 'fb-bad');
+    fb.classList.add(hist.isCorrect ? 'fb-ok' : 'fb-bad');
+    const statusLabel = hist.isCorrect
+      ? 'Correct'
+      : hist.userSummary === 'Unanswered'
+        ? 'Unanswered'
+        : 'Incorrect';
+    $('fbTitle').textContent = `${hist.isCorrect ? '✅' : '❌'} Question #${histIdx + 1}: ${statusLabel}`;
+    $('fbPoints').textContent = `Domain ${domMeta.num} · ${domMeta.name}`;
+
+    if (q.type === 'dragdrop') {
+      $('fbAnswerLine').innerHTML = `<strong>Your Result:</strong> ${escapeHtml(hist.userSummary)}`;
+    } else {
+      $('fbAnswerLine').innerHTML = `<strong>Your Answer:</strong> ${escapeHtml(hist.userSummary)} &nbsp;·&nbsp; <strong>Official Answer:</strong> ${escapeHtml(hist.keySummary)}`;
+    }
+
+    const fbVotes = $('fbVotes');
+    fbVotes.innerHTML = '';
+    if ((q.votes && q.votes.length) || q.discussionCount) {
+      if (q.votes && q.votes.length) {
+        q.votes.forEach((v) => {
+          const pill = document.createElement('span');
+          pill.className = 'vote-pill';
+          pill.textContent = `Community ${v.option}: ${v.pct}%`;
+          fbVotes.appendChild(pill);
+        });
+      }
+      if (q.discussionCount) {
+        const disc = document.createElement('span');
+        disc.className = 'vote-pill';
+        disc.textContent = `💬 ${q.discussionCount} ExamTopics comments`;
+        fbVotes.appendChild(disc);
+      }
+    }
+
+    $('btnSubmitAnswer').classList.add('hidden');
+    $('btnNextQuestion').classList.add('hidden');
+    $('btnExamPrev').classList.remove('hidden');
+    $('btnExamPrev').disabled = session.reviewPos === 0;
+    $('btnExamNext').classList.remove('hidden');
+    $('btnExamNext').textContent =
+      session.reviewPos >= session.reviewIndices.length - 1 ? 'Back to Score Report →' : 'Next Question →';
+    $('kbdHint').textContent = 'Review Shortcuts: ←/→ step through · G open review grid · F flag';
   }
 
   // -------------------- Question Bank Explorer Modal --------------------
@@ -1749,6 +2112,10 @@
     });
 
     $('btnQuitGame').addEventListener('click', () => {
+      if (session && session.isReviewMode) {
+        exitReviewToResults();
+        return;
+      }
       if (session && session.isStrictExam && getStrictAnsweredCount() > 0) {
         if (!confirm('Exit this 90-minute exam without grading?')) return;
       }
@@ -1760,15 +2127,34 @@
     $('btnSubmitAnswer').addEventListener('click', submitAnswer);
     $('btnNextQuestion').addEventListener('click', advanceQuestion);
 
-    // Strict Exam Navigation
+    // Strict Exam & Review Navigation
     $('btnExamPrev').addEventListener('click', () => {
-      if (!session || !session.isStrictExam || session.idx <= 0) return;
+      if (!session) return;
+      if (session.isReviewMode) {
+        if (session.reviewPos <= 0) return;
+        session.reviewPos--;
+        AudioFX.click();
+        renderReviewQuestion();
+        return;
+      }
+      if (!session.isStrictExam || session.idx <= 0) return;
       session.idx--;
       AudioFX.click();
       renderCurrentQuestion();
     });
     $('btnExamNext').addEventListener('click', () => {
-      if (!session || !session.isStrictExam) return;
+      if (!session) return;
+      if (session.isReviewMode) {
+        if (session.reviewPos >= session.reviewIndices.length - 1) {
+          exitReviewToResults();
+        } else {
+          session.reviewPos++;
+          AudioFX.click();
+          renderReviewQuestion();
+        }
+        return;
+      }
+      if (!session.isStrictExam) return;
       if (session.idx >= session.deck.length - 1) {
         openExamNavModal();
       } else {
@@ -1803,7 +2189,11 @@
 
     $('btnFlagQ').addEventListener('click', () => {
       if (!session) return;
-      const id = session.deck[session.idx].id;
+      const activeQ = session.isReviewMode
+        ? QUESTIONS.find((item) => item.id === session.history[session.reviewIndices[session.reviewPos]].id)
+        : session.deck[session.idx];
+      if (!activeQ) return;
+      const id = activeQ.id;
       if (state.flaggedIds.includes(id)) {
         state.flaggedIds = state.flaggedIds.filter((x) => x !== id);
       } else {
@@ -1811,6 +2201,7 @@
       }
       saveState();
       syncFlagButton(id);
+      if (session.isReviewMode) renderResultsBreakdown();
       AudioFX.click();
     });
 
@@ -1905,6 +2296,26 @@
       }
       if (['modalExplorer', 'modalSettings', 'modalExamNav', 'modalObjectives'].some((id) => !$(id).classList.contains('hidden'))) return;
       if (!$('screenGame').classList.contains('active') || !session) return;
+
+      if (session.isReviewMode) {
+        if (e.key === 'ArrowLeft') {
+          $('btnExamPrev').click();
+          return;
+        }
+        if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          $('btnExamNext').click();
+          return;
+        }
+        if (e.key.toLowerCase() === 'g') {
+          openExamNavModal();
+          return;
+        }
+        if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) {
+          $('btnFlagQ').click();
+        }
+        return;
+      }
 
       const q = session.deck[session.idx];
       const cur = session.currentRendered;
