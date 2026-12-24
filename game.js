@@ -91,6 +91,7 @@
       masteredIds: [],
       missedIds: [],
       flaggedIds: [],
+      runHistory: [],
       settings: {
         acceptCommunity: false,
         shuffleOptions: false,
@@ -113,7 +114,8 @@
         settings: { ...def.settings, ...(parsed.settings || {}) },
         masteredIds: Array.isArray(parsed.masteredIds) ? parsed.masteredIds : [],
         missedIds: Array.isArray(parsed.missedIds) ? parsed.missedIds : [],
-        flaggedIds: Array.isArray(parsed.flaggedIds) ? parsed.flaggedIds : []
+        flaggedIds: Array.isArray(parsed.flaggedIds) ? parsed.flaggedIds : [],
+        runHistory: Array.isArray(parsed.runHistory) ? parsed.runHistory : []
       };
     } catch {
       return defaultState();
@@ -278,6 +280,12 @@
     const missedBtn = $('btnPracticeMissed');
     $('missedCountBtn').textContent = state.missedIds.length;
     missedBtn.classList.toggle('hidden', state.missedIds.length === 0);
+
+    const histBadge = $('historyCountBadge');
+    if (histBadge) {
+      histBadge.textContent = state.runHistory.length;
+      histBadge.classList.toggle('hidden', state.runHistory.length === 0);
+    }
 
     $('flaggedCountChip').textContent = state.flaggedIds.length;
 
@@ -451,7 +459,10 @@
       maxTime: isExamMode ? EXAM_MAX_SECONDS : (mode === 'blitz' ? 90 : null),
       timeLeft: isExamMode ? EXAM_MAX_SECONDS : (mode === 'blitz' ? 90 : null),
       timerId: null,
+      startedAt: Date.now(),
       questionStartAt: Date.now(),
+      recordedInHistory: false,
+      runRecord: null,
       powerups: {
         fifty: hasPowerups ? 2 : 0,
         oracle: hasPowerups ? 2 : 0,
@@ -1599,6 +1610,485 @@
     }
   }
 
+  // -------------------- Run History & Test Comparison --------------------
+  const MAX_RUN_HISTORY = 50;
+
+  function formatRunDate(isoStr) {
+    try {
+      const d = new Date(isoStr);
+      return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  }
+
+  function formatSigned(val, unit = '') {
+    if (val > 0) return `+${val}${unit}`;
+    if (val < 0) return `−${Math.abs(val)}${unit}`;
+    return `0${unit}`;
+  }
+
+  function recordSessionRun(headline, examMeta, total, correctCount, acc, runXp) {
+    if (!session || total <= 0) return null;
+    if (session.recordedInHistory && session.runRecord) return session.runRecord;
+
+    const timeUsedSec = examMeta
+      ? examMeta.timeUsedSec
+      : Math.max(1, Math.round((Date.now() - (session.startedAt || Date.now())) / 1000));
+    const answeredCount = session.history.filter((h) => h.userSummary !== 'Unanswered').length;
+
+    const domains = {};
+    DOMAINS.forEach((d) => {
+      const items = session.history.filter((h) => h.domainNum === d.num);
+      const ok = items.filter((h) => h.isCorrect).length;
+      domains[d.num] = {
+        correct: ok,
+        total: items.length,
+        pct: items.length ? Math.round((ok / items.length) * 100) : null
+      };
+    });
+
+    const record = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      mode: session.mode,
+      modeLabel: $('arenaModeTag').textContent || session.mode.toUpperCase(),
+      isExam: Boolean(examMeta),
+      headline,
+      correctCount,
+      answeredCount,
+      total,
+      accuracy: acc,
+      score: session.score,
+      passed: examMeta ? examMeta.passed : null,
+      timeUsedSec,
+      xpGain: runXp,
+      bestStreak: session.bestStreak,
+      domains,
+      questionResults: session.history.map((h) => ({ id: h.id, ok: h.isCorrect ? 1 : 0 }))
+    };
+
+    state.runHistory = [record, ...state.runHistory].slice(0, MAX_RUN_HISTORY);
+    session.recordedInHistory = true;
+    session.runRecord = record;
+    return record;
+  }
+
+  function getPriorCandidateRuns(targetRun, allRuns = state.runHistory) {
+    const older = allRuns.filter((r) => r.id !== targetRun.id);
+    return older.slice().sort((a, b) => {
+      const aMatch = targetRun.isExam ? (a.isExam ? 1 : 0) : (a.mode === targetRun.mode ? 1 : 0);
+      const bMatch = targetRun.isExam ? (b.isExam ? 1 : 0) : (b.mode === targetRun.mode ? 1 : 0);
+      if (aMatch !== bMatch) return bMatch - aMatch;
+      return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+    });
+  }
+
+  function findDefaultBaselineRun(targetRun, allRuns = state.runHistory) {
+    const candidates = getPriorCandidateRuns(targetRun, allRuns);
+    return candidates.length ? candidates[0] : null;
+  }
+
+  function computeRunComparison(currentRun, prevRun) {
+    const accDelta = currentRun.accuracy - prevRun.accuracy;
+    const correctDelta = currentRun.correctCount - prevRun.correctCount;
+    const curSecPerQ = Math.round(currentRun.timeUsedSec / Math.max(1, currentRun.answeredCount || currentRun.total));
+    const prevSecPerQ = Math.round(prevRun.timeUsedSec / Math.max(1, prevRun.answeredCount || prevRun.total));
+    const timeDelta = currentRun.timeUsedSec - prevRun.timeUsedSec;
+    const paceDelta = curSecPerQ - prevSecPerQ;
+
+    const domainRows = DOMAINS.map((d) => {
+      const curD = (currentRun.domains && currentRun.domains[d.num]) || { correct: 0, total: 0, pct: null };
+      const prevD = (prevRun.domains && prevRun.domains[d.num]) || { correct: 0, total: 0, pct: null };
+      const deltaPct = curD.pct !== null && prevD.pct !== null ? curD.pct - prevD.pct : null;
+      return { domain: d, cur: curD, prev: prevD, deltaPct };
+    });
+
+    const prevMap = new Map((prevRun.questionResults || []).map((q) => [q.id, q.ok === 1]));
+    const improvedIds = [];
+    const regressedIds = [];
+    let unchangedRight = 0;
+    let unchangedWrong = 0;
+    (currentRun.questionResults || []).forEach((q) => {
+      if (!prevMap.has(q.id)) return;
+      const prevOk = prevMap.get(q.id);
+      const curOk = q.ok === 1;
+      if (!prevOk && curOk) improvedIds.push(q.id);
+      else if (prevOk && !curOk) regressedIds.push(q.id);
+      else if (curOk) unchangedRight++;
+      else unchangedWrong++;
+    });
+
+    const comparableDomains = domainRows.filter((r) => r.deltaPct !== null);
+    let topGain = null;
+    let topDrop = null;
+    comparableDomains.forEach((r) => {
+      if (r.deltaPct > 0 && (!topGain || r.deltaPct > topGain.deltaPct)) topGain = r;
+      if (r.deltaPct < 0 && (!topDrop || r.deltaPct < topDrop.deltaPct)) topDrop = r;
+    });
+
+    return {
+      accDelta,
+      correctDelta,
+      curSecPerQ,
+      prevSecPerQ,
+      timeDelta,
+      paceDelta,
+      domainRows,
+      topGain,
+      topDrop,
+      sharedCount: improvedIds.length + regressedIds.length + unchangedRight + unchangedWrong,
+      improvedIds,
+      regressedIds,
+      unchangedRight,
+      unchangedWrong
+    };
+  }
+
+  function formatRunOptionLabel(run, indexLabel = '') {
+    const scorePart = run.isExam ? `${run.accuracy}% (${run.correctCount}/${run.total})` : `${run.accuracy}% (${run.correctCount}/${run.total})`;
+    const passPart = run.isExam ? (run.passed ? ' · PASS' : ' · NOT YET') : '';
+    const prefix = indexLabel ? `${indexLabel} · ` : '';
+    return `${prefix}${run.modeLabel} — ${scorePart}${passPart} · ${formatRunDate(run.timestamp)}`;
+  }
+
+  function renderComparisonPanel(containerEl, currentRun, baselineRun, candidateRuns, onSelectBaseline, onClose = null) {
+    containerEl.innerHTML = '';
+
+    if (!currentRun || !baselineRun) {
+      containerEl.innerHTML = `
+        <div class="compare-head">
+          <div>
+            <h3>Previous vs. Current Performance</h3>
+            <p class="modal-sub">Track score, domain growth, pacing, and recurring question progress across tests</p>
+          </div>
+          ${onClose ? '<button type="button" class="btn btn-outline btn-xs" id="btnCloseCompareInline">Close</button>' : ''}
+        </div>
+        <div class="compare-empty">
+          Complete at least one more exam or quiz run to compare your performance against a previous test.
+        </div>
+      `;
+      if (onClose && containerEl.querySelector('#btnCloseCompareInline')) {
+        containerEl.querySelector('#btnCloseCompareInline').addEventListener('click', onClose);
+      }
+      return;
+    }
+
+    const cmp = computeRunComparison(currentRun, baselineRun);
+    const accBadgeCls = cmp.accDelta > 0 ? 'delta-up' : cmp.accDelta < 0 ? 'delta-down' : 'delta-flat';
+    const accBadgeTxt = cmp.accDelta > 0
+      ? `▲ +${cmp.accDelta}%${currentRun.total === baselineRun.total ? ` (${formatSigned(cmp.correctDelta, ' Qs')})` : ''}`
+      : cmp.accDelta < 0
+        ? `▼ −${Math.abs(cmp.accDelta)}%${currentRun.total === baselineRun.total ? ` (${formatSigned(cmp.correctDelta, ' Qs')})` : ''}`
+        : '= No change (0%)';
+
+    let outcomePrev = `${baselineRun.correctCount}/${baselineRun.total} (${baselineRun.accuracy}%)`;
+    let outcomeCur = `${currentRun.correctCount}/${currentRun.total} (${currentRun.accuracy}%)`;
+    let outcomeDeltaTxt = `${formatSigned(cmp.correctDelta, ' correct')}`;
+    let outcomeCls = cmp.correctDelta > 0 ? 'delta-up' : cmp.correctDelta < 0 ? 'delta-down' : 'delta-flat';
+    let outcomeLabel = 'Correct Answers';
+
+    if (currentRun.isExam && baselineRun.isExam) {
+      outcomeLabel = 'Certification Benchmark (70%)';
+      outcomePrev = baselineRun.passed ? 'PASS' : 'NOT YET';
+      outcomeCur = currentRun.passed ? 'PASS' : 'NOT YET';
+      if (!baselineRun.passed && currentRun.passed) {
+        outcomeDeltaTxt = '🎓 Cleared 70% Pass Target!';
+        outcomeCls = 'delta-up';
+      } else if (baselineRun.passed && !currentRun.passed) {
+        outcomeDeltaTxt = '⚠️ Slipped below 70%';
+        outcomeCls = 'delta-down';
+      } else {
+        outcomeDeltaTxt = currentRun.passed ? '✓ Maintained Pass' : `${70 - currentRun.accuracy}% away from 70%`;
+        outcomeCls = currentRun.passed ? 'delta-up' : 'delta-flat';
+      }
+    } else if (!currentRun.isExam && !baselineRun.isExam && currentRun.mode === baselineRun.mode) {
+      outcomeLabel = 'Arcade / Run Score';
+      outcomePrev = baselineRun.score.toLocaleString();
+      outcomeCur = currentRun.score.toLocaleString();
+      const sDelta = currentRun.score - baselineRun.score;
+      outcomeDeltaTxt = sDelta > 0 ? `▲ +${sDelta.toLocaleString()} pts` : sDelta < 0 ? `▼ −${Math.abs(sDelta).toLocaleString()} pts` : '= Tied score';
+      outcomeCls = sDelta > 0 ? 'delta-up' : sDelta < 0 ? 'delta-down' : 'delta-flat';
+    }
+
+    const absTimeDiff = Math.abs(cmp.timeDelta);
+    const timeBadgeTxt = cmp.timeDelta < 0
+      ? `⚡ ${formatDuration(absTimeDiff)} faster (${cmp.paceDelta <= 0 ? `${cmp.paceDelta}s/Q` : `+${cmp.paceDelta}s/Q`})`
+      : cmp.timeDelta > 0
+        ? `⏱ +${formatDuration(absTimeDiff)} longer (${cmp.paceDelta >= 0 ? `+${cmp.paceDelta}s/Q` : `${cmp.paceDelta}s/Q`})`
+        : '= Same duration';
+    const timeBadgeCls = cmp.timeDelta < 0 ? 'delta-info' : cmp.timeDelta > 0 ? 'delta-flat' : 'delta-flat';
+
+    const overlapHtml = cmp.sharedCount > 0
+      ? `
+        <div class="compare-kpi-pair">
+          <span class="compare-prev-val">${cmp.sharedCount} shared Qs</span>
+          <span class="compare-cur-val">${cmp.improvedIds.length} improved</span>
+        </div>
+        <span class="delta-badge ${cmp.improvedIds.length >= cmp.regressedIds.length ? 'delta-up' : 'delta-down'}">
+          +${cmp.improvedIds.length} fixed · −${cmp.regressedIds.length} regressed
+        </span>
+        <div class="compare-sub-note">${cmp.unchangedRight} stayed right · ${cmp.unchangedWrong} missed twice</div>
+      `
+      : `
+        <div class="compare-kpi-pair">
+          <span class="compare-prev-val">${baselineRun.total} Qs</span>
+          <span class="compare-cur-val">0 shared Qs</span>
+        </div>
+        <span class="delta-badge delta-flat">Disjoint question draw</span>
+        <div class="compare-sub-note">Compare domain percentages below</div>
+      `;
+
+    const domRowsHtml = cmp.domainRows
+      .filter((r) => r.cur.total > 0 || r.prev.total > 0)
+      .map((r) => {
+        const prevTxt = r.prev.total > 0 ? `${r.prev.correct}/${r.prev.total} (${r.prev.pct}%)` : '—';
+        const curTxt = r.cur.total > 0 ? `<strong>${r.cur.correct}/${r.cur.total} (${r.cur.pct}%)</strong>` : '—';
+        const dCls = r.deltaPct === null ? 'delta-flat' : r.deltaPct > 0 ? 'delta-up' : r.deltaPct < 0 ? 'delta-down' : 'delta-flat';
+        const dTxt = r.deltaPct === null ? 'N/A' : r.deltaPct > 0 ? `▲ +${r.deltaPct}%` : r.deltaPct < 0 ? `▼ −${Math.abs(r.deltaPct)}%` : '0%';
+        const prevBarW = r.prev.pct !== null ? r.prev.pct : 0;
+        const curBarW = r.cur.pct !== null ? r.cur.pct : 0;
+        return `
+          <div class="compare-dom-row">
+            <div class="compare-dom-name">${r.domain.num}. ${escapeHtml(r.domain.name)} <small>(${r.domain.weight}%)</small></div>
+            <div class="compare-dual-bars" title="Grey: Previous (${prevTxt}) · Blue: Current">
+              <div class="compare-bar-track"><div class="compare-bar-prev" style="width:${prevBarW}%"></div></div>
+              <div class="compare-bar-track"><div class="compare-bar-cur" style="width:${curBarW}%"></div></div>
+            </div>
+            <div class="compare-dom-stat">Prev: ${prevTxt}</div>
+            <div class="compare-dom-stat">Now: ${curTxt}</div>
+            <div><span class="delta-badge ${dCls}">${dTxt}</span></div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const highlightPills = [];
+    if (cmp.topGain) {
+      highlightPills.push(`<span class="delta-badge delta-up">📈 Biggest Gain: ${escapeHtml(cmp.topGain.domain.name)} (+${cmp.topGain.deltaPct}%)</span>`);
+    }
+    if (cmp.topDrop) {
+      highlightPills.push(`<span class="delta-badge delta-down">📉 Slipped Most: ${escapeHtml(cmp.topDrop.domain.name)} (−${Math.abs(cmp.topDrop.deltaPct)}%)</span>`);
+    }
+
+    containerEl.innerHTML = `
+      <div class="compare-head">
+        <div>
+          <h3>Previous Test vs. Current Performance</h3>
+          <p class="modal-sub">Comparing <strong>Current</strong> (${escapeHtml(currentRun.modeLabel)}, ${formatRunDate(currentRun.timestamp)}) vs <strong>Baseline</strong> (${escapeHtml(baselineRun.modeLabel)}, ${formatRunDate(baselineRun.timestamp)})</p>
+        </div>
+        <div class="compare-controls">
+          <select class="mini-select" id="compareBaselineSelect" aria-label="Choose previous test baseline"></select>
+          ${onClose ? '<button type="button" class="btn btn-outline btn-xs" id="btnCloseCompareInline">Hide</button>' : ''}
+        </div>
+      </div>
+
+      <div class="compare-summary-grid">
+        <div class="compare-kpi">
+          <div class="compare-kpi-label">Accuracy</div>
+          <div class="compare-kpi-pair">
+            <span class="compare-prev-val">Prev ${baselineRun.accuracy}%</span>
+            <span class="compare-cur-val">${currentRun.accuracy}%</span>
+          </div>
+          <span class="delta-badge ${accBadgeCls}">${accBadgeTxt}</span>
+          <div class="compare-sub-note">${baselineRun.correctCount}/${baselineRun.total} → ${currentRun.correctCount}/${currentRun.total} correct</div>
+        </div>
+
+        <div class="compare-kpi">
+          <div class="compare-kpi-label">${escapeHtml(outcomeLabel)}</div>
+          <div class="compare-kpi-pair">
+            <span class="compare-prev-val">Prev ${escapeHtml(outcomePrev)}</span>
+            <span class="compare-cur-val">${escapeHtml(outcomeCur)}</span>
+          </div>
+          <span class="delta-badge ${outcomeCls}">${escapeHtml(outcomeDeltaTxt)}</span>
+          <div class="compare-sub-note">XP: +${baselineRun.xpGain} vs +${currentRun.xpGain}</div>
+        </div>
+
+        <div class="compare-kpi">
+          <div class="compare-kpi-label">Time &amp; Pace</div>
+          <div class="compare-kpi-pair">
+            <span class="compare-prev-val">Prev ${formatDuration(baselineRun.timeUsedSec)}</span>
+            <span class="compare-cur-val">${formatDuration(currentRun.timeUsedSec)}</span>
+          </div>
+          <span class="delta-badge ${timeBadgeCls}">${escapeHtml(timeBadgeTxt)}</span>
+          <div class="compare-sub-note">Avg pace: ${cmp.prevSecPerQ}s/Q → ${cmp.curSecPerQ}s/Q</div>
+        </div>
+
+        <div class="compare-kpi">
+          <div class="compare-kpi-label">Repeated Questions</div>
+          ${overlapHtml}
+        </div>
+      </div>
+
+      <div class="compare-domain-wrap">
+        <div class="compare-domain-title">Blueprint Domain Comparison (Grey top bar = Previous · Cyan bottom bar = Current)</div>
+        <div class="compare-dom-list">${domRowsHtml}</div>
+      </div>
+
+      <div class="compare-highlights">
+        <div class="compare-highlight-pills">${highlightPills.join('')}</div>
+        ${cmp.regressedIds.length > 0 ? `<button type="button" class="btn btn-danger btn-xs" id="btnDrillRegressed">🩹 Drill Regressed (${cmp.regressedIds.length})</button>` : ''}
+      </div>
+    `;
+
+    const selEl = containerEl.querySelector('#compareBaselineSelect');
+    candidateRuns.forEach((run, i) => {
+      const opt = document.createElement('option');
+      opt.value = run.id;
+      const comparableTag = (currentRun.isExam && run.isExam) || (!currentRun.isExam && run.mode === currentRun.mode)
+        ? (i === 0 ? 'Previous Matching' : 'Matching')
+        : 'Other';
+      opt.textContent = formatRunOptionLabel(run, comparableTag);
+      opt.selected = run.id === baselineRun.id;
+      selEl.appendChild(opt);
+    });
+    selEl.addEventListener('change', () => onSelectBaseline(selEl.value));
+
+    if (onClose && containerEl.querySelector('#btnCloseCompareInline')) {
+      containerEl.querySelector('#btnCloseCompareInline').addEventListener('click', onClose);
+    }
+    const drillRegBtn = containerEl.querySelector('#btnDrillRegressed');
+    if (drillRegBtn && cmp.regressedIds.length > 0) {
+      drillRegBtn.addEventListener('click', () => {
+        $('modalHistory').classList.add('hidden');
+        const qs = QUESTIONS.filter((q) => cmp.regressedIds.includes(q.id));
+        startGame('arcade', qs, `REGRESSED (${qs.length} Qs)`);
+      });
+    }
+  }
+
+  function openHistoryModal() {
+    $('modalHistory').classList.remove('hidden');
+    const body = $('historyModalBody');
+
+    if (state.runHistory.length === 0) {
+      $('historyModalSub').textContent = 'No completed tests logged yet';
+      body.innerHTML = '<div class="compare-empty">Finish any 60-Q Mock Exam or Arcade quiz run to record it here and unlock Previous vs. Current comparisons.</div>';
+      return;
+    }
+
+    let selectedA = state.runHistory[0].id;
+    let defB = findDefaultBaselineRun(state.runHistory[0], state.runHistory);
+    let selectedB = defB ? defB.id : state.runHistory[0].id;
+
+    const renderModalBody = () => {
+      const runA = state.runHistory.find((r) => r.id === selectedA) || state.runHistory[0];
+      const otherRuns = getPriorCandidateRuns(runA, state.runHistory);
+      const runB = otherRuns.find((r) => r.id === selectedB) || otherRuns[0] || null;
+
+      $('historyModalSub').textContent = `${state.runHistory.length} completed run${state.runHistory.length === 1 ? '' : 's'} saved in browser storage`;
+
+      body.innerHTML = `
+        <div class="history-selectors">
+          <label class="history-select-field">
+            Current / Target Test (A)
+            <select id="histSelectA" class="mini-select"></select>
+          </label>
+          <label class="history-select-field">
+            Previous / Baseline Test (B)
+            <select id="histSelectB" class="mini-select"></select>
+          </label>
+        </div>
+        <div class="compare-report-card" id="modalCompareSlot"></div>
+        <div>
+          <div class="history-log-title">Saved Test Log (Most Recent First)</div>
+          <div class="history-run-list" id="historyRunList"></div>
+        </div>
+      `;
+
+      const selA = body.querySelector('#histSelectA');
+      state.runHistory.forEach((r, idx) => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = formatRunOptionLabel(r, idx === 0 ? 'Latest' : `#${state.runHistory.length - idx}`);
+        opt.selected = r.id === runA.id;
+        selA.appendChild(opt);
+      });
+
+      const selB = body.querySelector('#histSelectB');
+      if (otherRuns.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Need at least 2 saved tests to compare';
+        selB.appendChild(opt);
+        selB.disabled = true;
+      } else {
+        otherRuns.forEach((r) => {
+          const opt = document.createElement('option');
+          opt.value = r.id;
+          opt.textContent = formatRunOptionLabel(r);
+          opt.selected = runB && r.id === runB.id;
+          selB.appendChild(opt);
+        });
+      }
+
+      selA.addEventListener('change', () => {
+        selectedA = selA.value;
+        const nextRunA = state.runHistory.find((r) => r.id === selectedA) || state.runHistory[0];
+        const nextDefB = findDefaultBaselineRun(nextRunA, state.runHistory);
+        selectedB = nextDefB ? nextDefB.id : '';
+        renderModalBody();
+      });
+      selB.addEventListener('change', () => {
+        selectedB = selB.value;
+        renderModalBody();
+      });
+
+      renderComparisonPanel(
+        body.querySelector('#modalCompareSlot'),
+        runA,
+        runB,
+        otherRuns,
+        (newBaselineId) => {
+          selectedB = newBaselineId;
+          renderModalBody();
+        },
+        null
+      );
+
+      const logEl = body.querySelector('#historyRunList');
+      state.runHistory.forEach((r, idx) => {
+        const row = document.createElement('div');
+        row.className = 'history-run-row' +
+          (r.id === runA.id ? ' is-selected-a' : runB && r.id === runB.id ? ' is-selected-b' : '');
+        const passChip = r.isExam
+          ? `<span class="delta-badge ${r.passed ? 'delta-up' : 'delta-down'}">${r.passed ? 'PASS' : 'NOT YET'}</span>`
+          : '';
+        row.innerHTML = `
+          <div class="history-run-meta">
+            <strong>#${state.runHistory.length - idx} · ${escapeHtml(r.modeLabel)}</strong>
+            ${passChip}
+            <span>${r.correctCount}/${r.total} (${r.accuracy}%)</span>
+            <span>⏱ ${formatDuration(r.timeUsedSec)}</span>
+            <span class="mode-meta">${escapeHtml(formatRunDate(r.timestamp))}</span>
+          </div>
+          <div class="history-run-btns">
+            <button type="button" class="btn btn-outline btn-xs" data-set-a="${escapeHtml(r.id)}">Set A</button>
+            <button type="button" class="btn btn-outline btn-xs" data-set-b="${escapeHtml(r.id)}">Set B</button>
+          </div>
+        `;
+        row.querySelector('[data-set-a]').addEventListener('click', () => {
+          selectedA = r.id;
+          if (selectedB === r.id) {
+            const alt = findDefaultBaselineRun(r, state.runHistory);
+            selectedB = alt ? alt.id : '';
+          }
+          renderModalBody();
+        });
+        row.querySelector('[data-set-b]').addEventListener('click', () => {
+          if (r.id === selectedA && state.runHistory.length > 1) {
+            selectedA = state.runHistory.find((x) => x.id !== r.id).id;
+          }
+          selectedB = r.id;
+          renderModalBody();
+        });
+        logEl.appendChild(row);
+      });
+    };
+
+    renderModalBody();
+  }
+
   // -------------------- Finish & Results --------------------
   function finishSession(headline, examMeta = null) {
     stopTimer();
@@ -1613,6 +2103,8 @@
     } else if (session.mode === 'blitz' && session.score > state.bestScores.blitz) {
       state.bestScores.blitz = session.score;
     }
+    const runXp = examMeta ? examMeta.xpGain : session.history.reduce((s, h) => s + (h.isCorrect ? 20 : 5), 0);
+    const currentRun = recordSessionRun(headline, examMeta, total, correctCount, acc, runXp);
     saveState();
     refreshHomeAndHud();
 
@@ -1640,7 +2132,6 @@
     $('resHeadline').textContent = headline;
     $('resTrophy').textContent = acc >= 80 ? '🏆' : acc >= 70 ? '🎓' : acc >= 55 ? '🎖️' : '🛡️';
     $('resAccuracy').textContent = `${acc}%`;
-    const runXp = examMeta ? examMeta.xpGain : session.history.reduce((s, h) => s + (h.isCorrect ? 20 : 5), 0);
     $('resXp').textContent = `+${runXp} XP`;
 
     // Domain Report Bars (always show for exams or runs with >=10 questions across domains)
@@ -1684,6 +2175,67 @@
     stepMissedBtn.classList.toggle('hidden', wrongInRun.length === 0);
     stepMissedBtn.textContent = `🔍 Step Through Missed (${wrongInRun.length})`;
     stepMissedBtn.onclick = () => startStepReview('missed', -1);
+
+    const compareCard = $('compareReportCard');
+    const compareBtn = $('btnComparePrev');
+    compareCard.classList.add('hidden');
+    compareBtn.classList.remove('is-toggle-active');
+
+    if (currentRun) {
+      compareBtn.classList.remove('hidden');
+      const candidateRuns = getPriorCandidateRuns(currentRun, state.runHistory);
+      let activeBaselineId = candidateRuns.length ? candidateRuns[0].id : null;
+
+      const updateCompareBtnLabel = (isOpen) => {
+        if (!candidateRuns.length) {
+          compareBtn.textContent = isOpen ? '📊 Hide Comparison' : '📊 Compare vs. Previous (1st Run)';
+          return;
+        }
+        const base = candidateRuns.find((r) => r.id === activeBaselineId) || candidateRuns[0];
+        const diff = currentRun.accuracy - base.accuracy;
+        const diffTxt = diff > 0 ? `+${diff}%` : diff < 0 ? `−${Math.abs(diff)}%` : '0%';
+        compareBtn.textContent = isOpen ? '📊 Hide Comparison' : `📊 Compare vs. Previous (${diffTxt})`;
+      };
+
+      const renderInlineCompare = () => {
+        const base = candidateRuns.find((r) => r.id === activeBaselineId) || candidateRuns[0] || null;
+        renderComparisonPanel(
+          compareCard,
+          currentRun,
+          base,
+          candidateRuns,
+          (newId) => {
+            activeBaselineId = newId;
+            renderInlineCompare();
+            updateCompareBtnLabel(true);
+          },
+          () => {
+            compareCard.classList.add('hidden');
+            compareBtn.classList.remove('is-toggle-active');
+            updateCompareBtnLabel(false);
+          }
+        );
+      };
+
+      updateCompareBtnLabel(false);
+      compareBtn.onclick = () => {
+        const isCurrentlyHidden = compareCard.classList.contains('hidden');
+        if (isCurrentlyHidden) {
+          renderInlineCompare();
+          compareCard.classList.remove('hidden');
+          compareBtn.classList.add('is-toggle-active');
+          updateCompareBtnLabel(true);
+          AudioFX.click();
+        } else {
+          compareCard.classList.add('hidden');
+          compareBtn.classList.remove('is-toggle-active');
+          updateCompareBtnLabel(false);
+          AudioFX.click();
+        }
+      };
+    } else {
+      compareBtn.classList.add('hidden');
+    }
 
     $('btnRetryWrongRun').classList.toggle('hidden', wrongInRun.length === 0);
     $('btnRetryWrongRun').onclick = () => {
@@ -2250,6 +2802,10 @@
       startGame('arcade', matches, `CUSTOM (${matches.length} Qs)`);
     });
 
+    // History & Comparison Modal
+    $('btnHistory').addEventListener('click', openHistoryModal);
+    $('closeHistory').addEventListener('click', () => $('modalHistory').classList.add('hidden'));
+
     // Settings Modal
     $('btnSettings').addEventListener('click', () => $('modalSettings').classList.remove('hidden'));
     $('closeSettings').addEventListener('click', () => $('modalSettings').classList.add('hidden'));
@@ -2282,7 +2838,7 @@
       $('modalSettings').classList.add('hidden');
     });
 
-    ['modalExplorer', 'modalSettings', 'modalExamNav', 'modalObjectives'].forEach((id) => {
+    ['modalExplorer', 'modalSettings', 'modalExamNav', 'modalObjectives', 'modalHistory'].forEach((id) => {
       $(id).addEventListener('click', (e) => {
         if (e.target.id === id) $(id).classList.add('hidden');
       });
@@ -2291,10 +2847,10 @@
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        ['modalExplorer', 'modalSettings', 'modalExamNav', 'modalObjectives'].forEach((id) => $(id).classList.add('hidden'));
+        ['modalExplorer', 'modalSettings', 'modalExamNav', 'modalObjectives', 'modalHistory'].forEach((id) => $(id).classList.add('hidden'));
         return;
       }
-      if (['modalExplorer', 'modalSettings', 'modalExamNav', 'modalObjectives'].some((id) => !$(id).classList.contains('hidden'))) return;
+      if (['modalExplorer', 'modalSettings', 'modalExamNav', 'modalObjectives', 'modalHistory'].some((id) => !$(id).classList.contains('hidden'))) return;
       if (!$('screenGame').classList.contains('active') || !session) return;
 
       if (session.isReviewMode) {

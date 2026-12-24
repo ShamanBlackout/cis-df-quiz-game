@@ -34,6 +34,9 @@
       <button class="icon-btn" id="btnExplorer" title="Search &amp; Browse All 283 Questions">
         <span>🔍</span><span class="btn-label">Bank</span>
       </button>
+      <button class="icon-btn" id="btnHistory" title="Past Test History &amp; Performance Comparison">
+        <span>📊</span><span class="btn-label">History</span><span class="pill-count hidden" id="historyCountBadge">0</span>
+      </button>
       <button class="icon-btn" id="btnSettings" title="Game Settings">
         <span>⚙️</span>
       </button>
@@ -386,11 +389,15 @@
         <div class="results-actions">
           <button class="btn btn-secondary btn-lg hidden" id="btnStepReviewAll">📖 Step Through All Answers</button>
           <button class="btn btn-outline btn-lg hidden" id="btnStepReviewMissed">🔍 Step Through Missed</button>
+          <button class="btn btn-outline btn-lg" id="btnComparePrev">📊 Compare vs. Previous Test</button>
           <button class="btn btn-primary btn-lg" id="btnPlayAgain">🔄 Play Again</button>
           <button class="btn btn-danger btn-lg hidden" id="btnRetryWrongRun">🩹 Retry Missed in Run</button>
           <button class="btn btn-warn btn-lg hidden" id="btnDrillWeakest">🎯 Drill Weakest Domain</button>
           <button class="btn btn-outline btn-lg" id="btnBackHome">🏠 Command Center</button>
         </div>
+
+        <!-- Previous Test vs Current Test Comparison Card -->
+        <div class="compare-report-card hidden" id="compareReportCard"></div>
 
         <div class="review-section">
           <div class="review-head-row">
@@ -440,6 +447,20 @@
           <button class="btn btn-primary btn-lg" id="btnConfirmSubmitExam">Submit &amp; Grade Exam</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- ==================== TEST HISTORY & COMPARISON MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="modalHistory" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal-panel modal-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="historyModalTitle">Test History &amp; Performance Comparison</h2>
+          <p class="modal-sub" id="historyModalSub">Compare any two completed exams or practice runs side by side</p>
+        </div>
+        <button class="icon-btn" id="closeHistory">✕</button>
+      </div>
+      <div class="history-modal-body" id="historyModalBody"></div>
     </div>
   </div>
 
